@@ -4,3 +4,7 @@ _to_delete/
 # Registros de sessao dos hooks do Claude Code Game Studios (locais, nao vao para o GitHub)
 production/session-logs/
 production/session-state/
+
+# modelos extraídos do PUBG Mobile (arte da Krafton/Tencent, sem licença): ficam só no PC, nunca vão para o GitHub/site
+assets/pubg/
+arena/
