@@ -1,5 +1,7 @@
 # SHADOW OPS: guia para continuar em outra conversa
 
+> **ANTES DE TUDO: leia `PROXIMA-SESSAO.md`** — regras combinadas com o dono, estado atual e o trabalho em andamento (mapa FAVELA novo, NÃO publicado).
+
 Leia isto primeiro, depois o `PROGRESSO.md`. Atualizado em 13/11/2026 (mapa FAVELA removido; MODO FAVELA continua nos outros mapas).
 
 ## 1. O projeto em uma frase
