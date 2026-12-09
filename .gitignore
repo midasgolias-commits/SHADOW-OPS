@@ -60,3 +60,7 @@ tools/urban/human_base/
 assets/config/*.backup.json
 assets/config/grips_old_*.json
 assets/config/poses.backup.json
+
+# cache do Python
+__pycache__/
+*.pyc
