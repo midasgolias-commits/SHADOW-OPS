@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>test anim</title>
+<style>html,body{margin:0;height:100%;background:#111}canvas{display:block}</style>
+<script type="importmap">{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a2026);
+const cam = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, .01, 100);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 2));
+const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(2, 4, 3); scene.add(d);
+const grid = new THREE.GridHelper(6, 12, 0x88aaff, 0x334455); scene.add(grid);
+const gltf = await new GLTFLoader().loadAsync('/assets/characters/game/man_game_anim.glb');
+const o = gltf.scene; scene.add(o); o.updateMatrixWorld(true);
+const box = new THREE.Box3().setFromObject(o);
+const mixer = new THREE.AnimationMixer(o);
+const names = gltf.animations.map(a => a.name);
+const params = new URLSearchParams(location.search);
+const clip = params.get('clip') || 'idle';
+const act = gltf.animations.find(a => a.name === clip);
+if (act) { const a = mixer.clipAction(act); a.play(); a.time = Math.min(act.duration * .5, act.duration - .001); mixer.update(0); }
+window.__result = { box: { min: box.min.toArray(), max: box.max.toArray() }, clips: names, playing: act ? clip : null };
+if (params.has('play')) { const a = mixer.clipAction(act); a.play(); renderer.setAnimationLoop(t => { mixer.update(1 / 60); renderer.render(scene, cam); }); }
+else { renderer.setAnimationLoop(() => renderer.render(scene, cam)); }
+cam.position.set(2.2, 1.4, 3.2); cam.lookAt(0, .9, 0);
+window.__resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+addEventListener('resize', window.__resize);
+</script></body></html>

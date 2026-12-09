@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Anim Check</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #171b21; overflow: hidden; }
+  #rv { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; left: 12px; top: 10px; color: #cfd8e3; font: 13px/1.4 Consolas, monospace;
+         background: #0d1117cc; padding: 8px 10px; border: 1px solid #2c3642; border-radius: 6px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="rv"></canvas>
+<div id="hud">carregando...</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+
+const q = new URLSearchParams(location.search);
+const file = q.get('file') || 'assets/characters/soldier.glb';
+const clipsFile = q.get('clips') || '';          // opcional: outro arquivo só com os clipes (FBX/GLB)
+const view = q.get('view') || 'side';            // side | front | back | 3q
+const clip0 = q.get('clip') || 'idle';
+const asName = q.get('as') || '';
+const hud = document.getElementById('hud');
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('rv'), antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1b2027);
+scene.add(new THREE.HemisphereLight(0xdfe8f5, 0x3a332c, 2.4));
+const key = new THREE.DirectionalLight(0xfff0dc, 2.4); key.position.set(2.5, 4.5, 3); key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024); scene.add(key);
+const fill = new THREE.DirectionalLight(0x9fb8d8, 1.1); fill.position.set(-3, 2, -2); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xbcd4ff, .8); rim.position.set(0, 3, -4); scene.add(rim);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: .95 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+scene.add(new THREE.GridHelper(20, 20, 0x46505d, 0x303841));
+
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, .01, 100);
+const loader = new GLTFLoader(), floader = new FBXLoader();
+const anims = {};
+let root = null, mixer = null, action = null, curName = '';
+const report = { file, clips: [], error: null };
+
+function loadAny(url) {
+  url = /^(https?:|\/)/.test(url) ? url : '../' + url;
+  return /\.fbx(\?|$)/i.test(url) ? floader.loadAsync(url) : loader.loadAsync(url).then(g => g.scene ? g : { scene: g.scene, animations: g.animations });
+}
+
+try {
+  const gltf = await loadAny(file);
+  root = gltf.scene || gltf;
+  scene.add(root);
+  root.updateMatrixWorld(true);
+  const src = clipsFile ? await loadAny(clipsFile) : gltf;
+  for (const c of (src.animations || [])) anims[asName || c.name] = c;
+  for (const c of (gltf.animations || [])) anims[c.name] = c;
+  report.clips = Object.keys(anims);
+
+  let box = new THREE.Box3().setFromObject(root);
+  let size = box.getSize(new THREE.Vector3());
+  if (size.y > 20) {   // GLB em centímetros: normaliza para metros
+    root.scale.multiplyScalar(.01);
+    root.updateMatrixWorld(true);
+    box = new THREE.Box3().setFromObject(root);
+    size = box.getSize(new THREE.Vector3());
+  }
+  const mid = box.getCenter(new THREE.Vector3());
+  const h = Math.max(.6, size.y);
+  ground.position.y = box.min.y;
+  const dist = h * 2.15;
+  const look = new THREE.Vector3(mid.x, box.min.y + h * .52, mid.z);
+  if (view === 'front') camera.position.set(look.x, look.y + h * .08, look.z + dist);
+  else if (view === 'back') camera.position.set(look.x, look.y + h * .08, look.z - dist);
+  else if (view === '3q') camera.position.set(look.x + dist * .68, look.y + h * .12, look.z + dist * .68);
+  else camera.position.set(look.x + dist, look.y + h * .05, look.z);
+  camera.lookAt(look);
+  report.height = +h.toFixed(3);
+  report.center = [mid.x, mid.y, mid.z].map(v => +v.toFixed(2));
+  report.view = view;
+
+  mixer = new THREE.AnimationMixer(root);
+  window.__anims = Object.keys(anims);
+  window.__play = (name, time = 0, speed = 1) => {
+    const clip = anims[name];
+    if (!clip) return { error: 'sem clipe ' + name, clips: Object.keys(anims) };
+    mixer.stopAllAction();
+    action = mixer.clipAction(clip);
+    action.reset(); action.setEffectiveWeight(1); action.setEffectiveTimeScale(speed); action.play();
+    curName = name;
+    mixer.setTime(Math.max(0, time));
+    mixer.update(0);
+    renderer.render(scene, camera);
+    return { name, duration: +clip.duration.toFixed(3), time: +(action.time || 0).toFixed(3) };
+  };
+  window.__seek = (t) => {
+    if (!action) return null;
+    action.paused = false; action.time = Math.max(0, t); mixer.update(0); action.paused = true;
+    renderer.render(scene, camera);
+    return { name: curName, time: +action.time.toFixed(3), duration: +action.getClip().duration.toFixed(3) };
+  };
+  window.__render = () => { renderer.render(scene, camera); return true; };
+  window.__view = (mode) => {
+    const d = dist;
+    if (mode === 'front') camera.position.set(look.x, look.y + h * .08, look.z + d);
+    else if (mode === 'back') camera.position.set(look.x, look.y + h * .08, look.z - d);
+    else if (mode === '3q') camera.position.set(look.x + d * .68, look.y + h * .12, look.z + d * .68);
+    else camera.position.set(look.x + d, look.y + h * .05, look.z);   // side
+    camera.lookAt(look); renderer.render(scene, camera);
+    return mode;
+  };
+  window.__ready = true;
+  hud.textContent = 'pronto: ' + report.clips.length + ' clipes';
+  const p = window.__play(clip0, 0); hud.textContent = 'clipe ' + (p.name || clip0) + ' | ' + report.clips.length + ' no GLB';
+  window.__playInfo = p;
+} catch (e) {
+  report.error = String(e && e.stack || e);
+  hud.textContent = 'erro: ' + report.error;
+  window.__ready = true;
+}
+window.__report = report;
+function tick() { renderer.render(scene, camera); requestAnimationFrame(tick); }
+tick();
+</script>
+</body>
+</html>

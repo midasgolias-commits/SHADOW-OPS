@@ -17,13 +17,21 @@ import { WEAPONS } from '../weapons/Weapons.js';
 import { BotManager } from '../bots/BotManager.js';
 import { Assets } from './Assets.js';
 import { CharacterAnimator } from '../player/CharacterAnimator.js';
+import { applyKnifeSlash, KNIFE_SLASH } from '../player/KnifeSlash.js';
 import { HeldWeapon, WEAPON_MODELS, setScopeCut, ensureWeaponEnv } from '../weapons/WeaponModels.js';
 import { vfov } from './Fov.js';
-import { loadGrips, vmFor, VM_KIT } from '../weapons/Grips.js';
+import { loadGrips, vmFor, VM_KIT, sceneOf } from '../weapons/Grips.js';
+import { poseOf, applyPose } from '../player/Poses.js';
 import { SETTINGS_DEFAULTS } from '../ui/Settings.js';
 import { getLoadout, loadoutWeapons } from '../ui/Loadout.js';
 import { GrenadeSystem } from '../weapons/Grenades.js';
+import { blobShadow } from '../world/BlobShadow.js';
 import { recordMatch } from './Stats.js';
+
+// mira de pistola: o cotovelo esquerdo cai (apoio embaixo da arma, como no Terminal War)
+const AIM_POLE = new THREE.Vector3(0, -1, 0);
+// cápsula ejetada (temporários por tiro, sem alocar)
+const _ejP = new THREE.Vector3(), _ejQ = new THREE.Quaternion();
 
 const DEATH_DELAY = 3.2; // segundos até o jogador reaparecer (o competitivo passa a usar rodadas na Parte 5)
 
@@ -72,8 +80,8 @@ export class Game {
 
   _load() {
     let s; try { s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('shadowops.settings') || '{}') }; } catch { s = { ...DEFAULTS }; }
-    // câmera nova (enquadramento do PUBG): quem tinha a câmera antiga salva recebe o padrão novo uma vez; depois pode ajustar à vontade
-    if (s.camVer !== 2) { Object.assign(s, { camDist: DEFAULTS.camDist, camSide: DEFAULTS.camSide, camHeight: DEFAULTS.camHeight, fov: DEFAULTS.fov, camVer: 2 }); try { localStorage.setItem('shadowops.settings', JSON.stringify(s)); } catch {} }
+    // câmera medida do Terminal War: quem tinha a câmera antiga salva recebe o enquadramento novo uma vez; depois pode ajustar à vontade
+    if (s.camVer !== 6) { Object.assign(s, { camDist: DEFAULTS.camDist, camSide: DEFAULTS.camSide, camHeight: DEFAULTS.camHeight, fov: DEFAULTS.fov, camVer: 6 }); try { localStorage.setItem('shadowops.settings', JSON.stringify(s)); } catch {} }
     return s;
   }
   setSetting(k, v) {
@@ -111,14 +119,18 @@ export class Game {
     this._refreshGrips();
     this._buildMap();
     this.player = new PlayerController(this.camera, this.world, this.settings, this.audio);
+    this.player.onOrbit = on => this.hooks.onOrbit?.(on);
+    this.player.onLeaveFirstPerson = () => { this.setSetting('firstPerson', false); this.hooks.onView?.(false); };
     const sp = this.mapData.spawns;
     const me = config?.me;
     const pt = mode === 'competitive'
       ? { ...(me?.team === 'def' ? sp.defenders : sp.attackers)[me?.slot ?? 2] }
       : mode === 'training' ? { ...sp.dm[0] }   // treino: dentro da baia, olhando para os alvos
+      : (mode === 'dayz' || mode === 'test') ? { ...sp.dm[0], yaw: sp.dm[0].yaw ?? 0 }   // CAMPO DE TESTES: sempre no mesmo ponto, olhando o palco
       : config?.online ? { ...sp.dm[(config.online.slot ?? 0) * 3 % sp.dm.length], yaw: Math.random() * Math.PI * 2 }   // online: cada um num ponto diferente
       : { ...sp.dm[Math.floor(Math.random() * sp.dm.length)], yaw: Math.random() * Math.PI * 2 };
     this.player.respawn(new THREE.Vector3(pt.x, pt.y || 0, pt.z), pt.yaw);   // y: piso do ponto (mapas com altura)
+    if (this.player.orbit) this.player.onOrbit?.(true);   // dica da câmera GTA no começo da partida
     this.player.vaultCurve = this.assets.clips.knife_vault?.userData?.root || null;   // caminho do Big Jump (salto por cima)
     this.camera.fov = vfov(this.settings.fov, this.camera.aspect); this.camera.updateProjectionMatrix();
     // Parte 3: todas as armas liberadas em todos os modos (a economia do competitivo restringe isso na Parte 5)
@@ -132,6 +144,7 @@ export class Game {
     const addT = this.weapons.addHitTester.bind(this.weapons);
     this.weapons.addHitTester = fn => addT((o, d, max) => { const r = fn(o, d, max); if (r?.damage) { const dmg = r.damage; r.damage = (n, info) => this._dealt(r.who, n, info?.zone, () => dmg(n, info)); } return r; });
     this._makeAvatar();
+    if (this.mode === 'test') this._makeTestDummy();
     // Parte 4: bots (só quando a sala tem bots; o treino ainda não tem)
     this.deadT = 0; this.bots = null;
     if (config?.bots?.length) {
@@ -211,7 +224,20 @@ export class Game {
   _dealt(who, n, zone, fn) {
     const hp = typeof who?.hp === 'number' ? Math.max(0, who.hp) : n, res = fn(), ms = this._ms;
     if (ms) { ms.dmg += Math.min(n, hp); if (who) ms.hit.add(who); if (res?.kill && zone === 'head') ms.hs++; }
+    // hitmarker: dano confirmado no alvo (o CSS já tinha #hitmark; o JS nunca
+    // acendia). Cabeça fica laranja, abate fica vermelho e dura mais.
+    this._hitmark?.(zone === 'head', !!res?.kill);
     return res;
+  }
+  _hitmark(head, kill) {
+    if (typeof document === 'undefined') return;
+    const el = document.getElementById('hitmark'); if (!el) return;
+    el.className = 'on' + (head ? ' head' : '') + (kill ? ' kill' : '');
+    clearTimeout(this._hmT);
+    // __holdHitmark: só as capturas usam (o flash também é encenado); mantém
+    // o ícone aceso enquanto a foto é tirada, sem mudar o tempo de jogo.
+    if (!this.__holdHitmark) this._hmT = setTimeout(() => { el.className = ''; }, kill ? 420 : 260);
+    this.lastHitmark = { head, kill, zone: head ? 'head' : 'body', t: performance.now() };
   }
   /** Carreira (Stats.js): grava a partida uma vez, no stop() (fim ou saída no meio). O treino não conta (Stats.js também ignora). */
   _recordStats() {
@@ -240,7 +266,7 @@ export class Game {
     this.bots?.dispose(); this.bots = null;
     this.weapons?.dispose(); this.weapons = null;
     this.player?.dispose(); this.player = null;
-    this.anim?.dispose(); this.anim = null; this.avatar = null; this.held?.dispose(); this.held = null; this.fpv?.dispose(); this.fpv = null;
+    this.anim?.dispose(); this.anim = null; this.testDummyDispose(); this.avatar = null; this.held?.dispose(); this.held = null; this.fpv?.dispose(); this.fpv = null;
     // modelos carregados de arquivo (mapa, personagens e suas cópias) ficam em memória para a próxima partida
     const keep = []; this.scene.traverse(o => { if (o.userData.asset || o.userData.instance) keep.push(o); });
     for (const o of keep) o.parent?.remove(o);
@@ -265,26 +291,63 @@ export class Game {
     this.camera.near = .05; this.camera.far = 300;   // galpões e treino: perto e curto
     if (this.mode === 'training') return this._buildRange();
     const mapId = this.config?.mapId || 'warehouse';
-    const celeiro = mapId === 'celeiro';
-    const sky = celeiro ? 0x9fb8c9 : 0x8fa3b2;
-    s.background = new THREE.Color(sky); s.fog = new THREE.Fog(sky, celeiro ? 70 : 60, celeiro ? 190 : 160);
-    s.add(new THREE.HemisphereLight(0xdfe8f0, 0x5a5248, 1.5));
-    s.add(new THREE.AmbientLight(0xffffff, .35));
-    const sun = this.sun = new THREE.DirectionalLight(0xfff1d6, 1.6);
-    sun.position.set(30, 60, 20); sun.castShadow = true;
-    Object.assign(sun.shadow.camera, celeiro
-      ? { left: -50, right: 50, top: 50, bottom: -50, near: 1, far: 170 }   // mapa maior: 50 x 86 m
-      : { left: -48, right: 48, top: 36, bottom: -36, near: 1, far: 140 });
+    const celeiro = mapId === 'celeiro', favela = mapId === 'favela', test = mapId === 'teste';
+    if (favela) this.camera.far = 520;   // serra e prédios de fundo
+    if (test) this.camera.far = 260;
+    this.renderer.toneMappingExposure = test ? 1.0 : favela ? 1.06 : 1.05;
+    // CAMPO DE TESTES: dia claro e neutro (nada de esconder o personagem no escuro);
+    // Favela: tarde carioca com céu azul-acinzentado, não salmão. O tom quente fica só no sol rasante.
+    const sky = test ? 0x9fc9e8 : favela ? 0x9fb6c6 : celeiro ? 0x9fb8c9 : 0x8fa3b2;
+    const skyTex = favela ? this.assets.maps.favela?.userData?.sky : null;
+    if (skyTex) { s.background = skyTex; s.backgroundBlurriness = .015; }
+    else s.background = new THREE.Color(sky);
+    s.fog = new THREE.Fog(test ? 0xbcd8ea : favela ? 0xc2cdd5 : sky, test ? 150 : favela ? 95 : celeiro ? 70 : 60, test ? 300 : favela ? 470 : celeiro ? 190 : 160);
+    s.add(new THREE.HemisphereLight(test ? 0xeaf4ff : favela ? 0xe8f2ff : 0xdfe8f0, test ? 0x7d8574 : favela ? 0x6a5a4a : 0x5a5248, test ? 1.35 : favela ? 1.0 : 1.5));
+    s.add(new THREE.AmbientLight(0xffffff, test ? .30 : favela ? .15 : .35));
+    const sun = this.sun = new THREE.DirectionalLight(test ? 0xfff4dc : favela ? 0xffd2a4 : 0xfff1d6, test ? 2.1 : favela ? 3.2 : 1.6);
+    sun.position.set(test ? 38 : favela ? -70 : 30, test ? 62 : favela ? 46 : 60, test ? 26 : favela ? 45 : 20); sun.castShadow = true;
+    Object.assign(sun.shadow.camera, test
+      ? { left: -58, right: 58, top: 58, bottom: -58, near: 1, far: 190 }   // arena de 96 x 96 m
+      : favela
+        ? { left: -115, right: 115, top: 105, bottom: -105, near: 1, far: 280 }   // 200 x 155 m
+        : celeiro
+          ? { left: -50, right: 50, top: 50, bottom: -50, near: 1, far: 170 }   // mapa maior: 50 x 86 m
+          : { left: -48, right: 48, top: 36, bottom: -36, near: 1, far: 140 });
     sun.shadow.bias = -.0005; sun.shadow.normalBias = .03; s.add(sun); this._applyQuality();
     this.mapData = buildMapData(mapId);
     this.mapBuilder = new MapBuilder(s); this.mapBuilder.build(this.mapData, this.world);
-    this.nav = new Navigation(this.world, this.mapData.bounds, this.mapData.navSeed || this.mapData.spawns.attackers[0], this.mapData.navCell || 1);
+    this.nav = new Navigation(this.world, this.mapData.bounds, this.mapData.navSeed || this.mapData.spawns.attackers[0], this.mapData.navCell || 1, this.mapData.floorAt || null);
     this._addMapModel();
+    if (favela) this._addFavelaLights();
+  }
+
+  /** Luzes quentes dentro dos bares/casas abertas da FAVELA (o GLB não traz luzes). */
+  _addFavelaLights() {
+    const pts = [
+      [-19.0, 2.35, 26.0, 0xffd2a0, 14, 10],   // bar da rua
+      [5.6, 5.35, 3.0, 0xffd2a0, 10, 8],       // bar do beco
+      [-5.6, 5.35, 3.0, 0xffe0b8, 8, 8],       // sala do beco (t1 esq)
+      [-19.0, 5.35, 4.0, 0xffe0b8, 8, 8],      // sala externo 0
+      [-9.0, 2.35, 26.45, 0xffe0b8, 8, 8],     // casa da rua 1
+      // as outras casas entráveis: todas com luz própria (o GLB não traz luzes)
+      [-5.6, 8.35, -8.8, 0xffe0b8, 8, 8],      // beco t2 esq
+      [5.6, 8.35, -8.8, 0xffe0b8, 8, 8],       // beco t2 dir
+      [20.2, 5.35, 4.2, 0xffe0b8, 8, 8],       // externo 1
+      [-18.2, 8.35, -7.6, 0xffe0b8, 8, 8],     // externo 2
+      [-19.4, 11.35, -18.6, 0xffe0b8, 8, 8],   // externo 4
+      [18.4, 11.35, -19.2, 0xffe0b8, 8, 8],    // externo 5
+      [10.0, 2.49, 25.72, 0xffe0b8, 8, 8],     // casa da rua 2
+    ];
+    for (const [x, y, z, color, intensity, dist] of pts) {
+      const L = new THREE.PointLight(color, intensity, dist, 2);
+      L.position.set(x, y, z); this.scene.add(L);
+    }
   }
 
   /** Treino: stand de tiro fechado (FBX). Luz de dentro da sala (o teto tapa qualquer "sol" de fora). */
   _buildRange() {
     const s = this.scene;
+    this.renderer.toneMappingExposure = 1.05;
     s.background = new THREE.Color(0x1a1f24); s.fog = null;
     s.add(new THREE.HemisphereLight(0xf4f6ff, 0x5a5650, 1.25));
     s.add(new THREE.AmbientLight(0xffffff, .45));
@@ -307,7 +370,13 @@ export class Game {
       this.scene.add(cel.group);
       return;
     }
-    const m = this.assets.map; if (!m || !this.mapData.glb) return;
+    const mapId = this.config?.mapId || 'warehouse';
+    if (!this.mapData.glb) return;   // mapa montado por caixas (CAMPO DE TESTES): não há GLB para somar
+    const m = mapId === 'warehouse' ? (this.assets.maps?.warehouse || this.assets.map) : this.assets.maps?.[mapId];
+    if (!m) {
+      if (mapId !== 'warehouse') console.error(`Mapa ${mapId}: GLB não carregado (assets.loadMap antes de game.start).`);
+      return;
+    }
     m.position.set(0, -(this.mapData.y0 || 0), 0);
     if (!m.userData.prepared) {
       m.updateMatrixWorld(true); const box = new THREE.Box3();
@@ -323,17 +392,32 @@ export class Game {
     this.scene.add(m);
   }
 
-  /** Personagem do jogador (Izzy) em 3ª pessoa. */
+  /** Personagem do jogador em 3ª pessoa. Na Favela: Polícia = soldado/militar (escolha da mochila); Bandido = mascarado/Thug 2. */
   _makeAvatar() {
     if (!this.assets.ready) return;
-    const skin = this.assets.chars[this.loadout?.skin] ? this.loadout.skin : 'izzy';   // skin escolhida na mochila (qualquer personagem carregado)
+    let skin = this.assets.chars[this.loadout?.skin] ? this.loadout.skin : 'izzy';   // skin escolhida na mochila (qualquer personagem carregado)
+    if (!this.assets.chars[skin]) skin = 'izzy';
+    this.avatarSkin = skin;
     const { obj, clips } = this.assets.instance(skin);
-    obj.scale.setScalar(.01);   // arquivo em centímetros
+    obj.scale.setScalar(this.assets.modelScale(skin));
     this.avatar = obj; this.scene.add(obj);
+    // sombra de contato: o shadow map de 230 m não desenha o pé
+    if (this._blob) { this._blob.removeFromParent(); this._blob.material?.dispose(); this._blob = null; }
+    this._blob = blobShadow(1.2, .40); this.scene.add(this._blob);
     this.anim = new CharacterAnimator(obj, clips);
     this.weapons.onAction = (type, w, extra) => {
-      if (type === 'shot') { this.anim.fire(this.player.crouch); this.held.muzzleFlash(!!w.auto, !!(this.weapons.scoped && w.ads)); this.held.shotKick(!!this.weapons.scoped); this.fpv?.shot(w); }
-      else if (type === 'melee') { this.anim.hit(); this.fpv?.melee(); }
+      if (type === 'shot') {
+        this.player.faceCamera?.(); this.anim.fire(this.player.crouch, WEAPONS[w.id]?.kind === 'Pistola');
+        this.held.muzzleFlash(!!w.auto, !!(this.weapons.scoped && w.ads)); this.held.shotKick(!!this.weapons.scoped);
+        // cápsula saindo do ejector (só com o avatar visível; na 1ª pessoa o viewmodel cuida da arma)
+        if (!this.player.firstPerson && !this.player.fp && this.held.cur) {
+          const k = WEAPONS[w.id]?.kind, sc = k === 'Pistola' ? .7 : k === 'Escopeta' ? 1.25 : 1;
+          this.held.cur.localToWorld(_ejP.set(-.032, .012, .012)); this.held.cur.getWorldQuaternion(_ejQ);
+          this.weapons.fx.eject(_ejP, _ejQ, sc);
+        }
+        this.fpv?.shot(w);
+      }
+      else if (type === 'melee') { this.player.faceCamera?.(); this.anim.hit(); this.fpv?.melee(); }
       else if (type === 'reload') this.anim.reload(extra, this.player.crouch);
       this.online?.localAction(type, w, extra);   // online: os amigos veem a animação e ouvem o som
     };
@@ -356,10 +440,73 @@ export class Game {
     // no ponto do mapa que aparece exatamente em cima do cano dos braços na tela
     this.weapons.visualMuzzle = () => (this.player.firstPerson && this.showVM && this.fpv) ? this.fpv.muzzleInWorld(this.camera, AIM.fpMuzzleDepth) : null;
   }
+  /** CAMPO DE TESTES: manequim no palco com a arma na mão, para ver cada animação sem mexer no jogador. */
+  _makeTestDummy() {
+    if (!this.assets.ready) return;
+    const { obj, clips } = this.assets.instance('izzy');
+    obj.scale.setScalar(this.assets.modelScale('izzy'));
+    obj.position.set(0, .3, 5); obj.rotation.y = 0;   // de frente para o spawn (o modelo Mixamo olha para +z)
+    this.scene.add(obj);
+    const anim = new CharacterAnimator(obj, clips);
+    const held = new HeldWeapon(obj, this.assets.weapons, 'izzy', { skins: false });
+    held.attachTo(this.scene); held.set('rifle');
+    anim.withPose('fire', () => held.calibrate());   // mesma pegada do jogador
+    const blob = blobShadow(1.1, .36); blob.position.set(0, .315, 5); this.scene.add(blob);
+    this.testDummy = { obj, clips, anim, held, blob, mixer: anim.mixer, clip: 'idle', playing: true, speed: 1, weapon: 'rifle', showWeapon: true };
+    this.testDummyPlay('idle');
+  }
+
+  /** Toca um clipe inteiro no manequim (sem state machine). */
+  testDummyPlay(name) {
+    const d = this.testDummy; if (!d) return;
+    const clip = d.clips[name] || d.clips.idle; if (!clip) return;
+    d.mixer?.stopAllAction();
+    const a = d.action = d.mixer.clipAction(clip);
+    a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.setEffectiveTimeScale(1);
+    const once = /death|jump|turn|vault/.test(name);
+    a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity); a.clampWhenFinished = once;
+    a.play(); d.clip = name; d.playing = true;
+    if (d.held) d.held.scene = sceneOf(name, '');
+  }
+  /** Move o manequim para a frente e à direita do jogador (visível na 3ª pessoa, sem sumir atrás do corpo). */
+  testDummyFront() {
+    const d = this.testDummy, p = this.player; if (!d || !p) return;
+    const yaw = p.bodyYaw ?? p.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const x = p.pos.x + fx * 3.6 + rx * 1.5, z = p.pos.z + fz * 3.6 + rz * 1.5;
+    d.obj.position.set(x, p.pos.y, z); d.obj.rotation.y = yaw - .35; d.blob.position.set(x, p.pos.y + .015, z);
+  }
+  testDummyUpdate(dt) {
+    const d = this.testDummy; if (!d) return;
+    d.mixer.update(dt * d.speed);
+    applyPose(d.obj, d.clip, 'izzy');   // ajustes do Pose Lab por animação
+    d.obj.updateMatrixWorld(true);
+    d.blob.position.set(d.obj.position.x, d.obj.position.y + .015, d.obj.position.z);
+    // na morte a arma some (igual ao jogador); antes ela ficava "deitada" junto com o corpo
+    const deadClip = /^(death|crouch_death)$/.test(d.clip);
+    if (d.showWeapon && !deadClip) {
+      d.held.scene = sceneOf(d.clip, '');
+      d.held.pose = poseOf(d.clip, 'izzy');
+      d.held.update(true, null, dt);
+      d.held.leftHandIK(!/knife|karambit|faca2/.test(d.weapon), dt);
+    } else d.held.update(false, null, dt);
+  }
+  testDummyWeapon(id) {
+    const d = this.testDummy; if (!d) return;
+    d.weapon = id || 'rifle'; d.showWeapon = !!id;
+    d.held.set(d.weapon); d.held.snap = true; d.held.scene = sceneOf(d.clip, '');
+  }
+  testDummyDispose() {
+    const d = this.testDummy; if (!d) return;
+    d.mixer.stopAllAction(); d.anim.dispose(); d.held.dispose();
+    d.obj.removeFromParent(); d.blob.removeFromParent(); d.blob.material?.dispose();
+    this.testDummy = null;
+  }
+
   _updateAvatar(dt) {
     const a = this.avatar, p = this.player; if (!a) return;
     const w = this.weapons.hud();
-    if (w.aiming && !p.dead) this.anim.aimHold(p.crouch);
+    const isPistol = WEAPONS[w.id]?.kind === 'Pistola';
+    if (w.aiming && !p.dead) this.anim.aimHold(p.crouch, isPistol);
     // as animações de fuzil giram o corpo; quando a pose é de mira, o corpo gira até o cano apontar para a mira
     this.aimFix ??= { yaw: 0, pitch: 0 };
     const fix = this.aimFix, aimPose = this.anim.aiming && !w.melee && !p.dead;
@@ -368,10 +515,24 @@ export class Game {
       const dz = v => Math.abs(v) < .035 ? 0 : v - Math.sign(v) * .035;   // zona morta: sem ela a correção "escorrega" devagar
       if (e) { e.yaw = dz(e.yaw); e.pitch = dz(e.pitch); const k = Math.min(1, dt * 10); fix.yaw = THREE.MathUtils.clamp(fix.yaw + THREE.MathUtils.clamp(e.yaw, -.6, .6) * k, -1.3, 1.3); fix.pitch = THREE.MathUtils.clamp(fix.pitch + THREE.MathUtils.clamp(e.pitch, -.5, .5) * k * .7, -.8, .8); }
     } else { const k = Math.exp(-dt * 5); fix.yaw *= k; fix.pitch *= k; }
-    a.position.copy(p.pos); a.rotation.y = p.yaw + Math.PI + fix.yaw;   // modelo Mixamo olha para +z; yaw 0 do jogo olha para -z
+    a.position.copy(p.pos); a.rotation.y = (p.bodyYaw ?? p.yaw) + Math.PI + fix.yaw;   // modelo Mixamo olha para +z; corpo independente da câmera
     if (p.vault) { a.rotation.y = p.vault.yaw + Math.PI; fix.yaw = 0; }   // salto por cima: o corpo vai na direção do salto
+    if (this._blob) {
+      // no ar a sombra fica no último piso e encolhe; no chão acompanha os pés
+      const air = Math.max(0, p.pos.y - (p.lastGroundY ?? p.pos.y));
+      this._blob.position.set(p.pos.x, (p.lastGroundY ?? p.pos.y) + .015, p.pos.z);
+      const k = Math.max(.5, 1 - air * .28);
+      this._blob.scale.setScalar(k);
+      this._blob.material.opacity = .40 * Math.max(.35, 1 - air * .35);
+      this._blob.visible = !p.dead || this.deadT < .6;
+    }
     this.anim.update(dt, { speed: p.speed, fwd: p.localVel.fwd, side: p.localVel.side, crouch: p.crouch, air: !p.grounded,
-      melee: w.melee, pistol: WEAPONS[w.id]?.kind === 'Pistola', dead: p.dead, deadCrouch: p.crouch, vault: p.vault, pitch: p.dead ? 0 : (aimPose ? fix.pitch : p.pitch * .5) });
+      melee: w.melee, pistol: isPistol, aiming: !!w.aiming, dead: p.dead, deadCrouch: p.crouch, vault: p.vault, pitch: p.dead ? 0 : (aimPose ? fix.pitch : p.pitch * .5) });
+    // golpe de faca em 3ª pessoa: o MESMO arco procedural do braço da 1ª pessoa
+    // (KnifeSlash), aplicado por cima da locomoção. Não usa clipe `knife_*`;
+    // o mixer reescreve os ossos todo quadro e o arco é reaplicado em seguida.
+    if (w.melee && this.weapons.meleeT != null && !p.dead && !p.fp && !p.firstPerson)
+      applyKnifeSlash(a, Math.min(1, this.weapons.meleeT / KNIFE_SLASH.dur));
     // arma na mão (some na troca de arma, no meio da animação de troca)
     const nadeEq = !!this.nades?.equipped;
     this.held.set(nadeEq || (w.state === 'switch' && w.pending) ? null : w.id);   // granada na mão: a arma some
@@ -379,15 +540,26 @@ export class Game {
     const adsK = WEAPONS[w.id]?.ads && !p.dead ? Math.min(1, p.aim * 1.25) : 0;
     setScopeCut(w.id, adsK > .9);   // luneta aberta por dentro só com a mira pela arma assentada
     this.held.scene = this.anim.scene;   // ajuste da arma na mão salvo no Lab para a cena atual
+    this.held.pose = poseOf(this.anim.poseName, 'izzy');   // ajustes do Pose Lab para a animação visível (mira/tiro mandam)
     const fp1 = p.firstPerson;   // 1ª pessoa: o corpo some do mapa; a arma do mapa só aparece na mira pela arma (botão direito)
-    this.held.update(!p.fp && !p.dead && !fp1, adsK > 0 ? this._ads(w.id, adsK) : null, dt);   // 1ª pessoa: a mira pela arma acontece nos braços (FirstPersonView)
-    this.held.leftHandIK(!p.dead && !p.fp && !fp1 && adsK < .5 && w.state !== 'reload' && w.state !== 'switch' && !w.melee && !nadeEq, dt);
-    a.visible = !p.fp && !fp1 && adsK < .5;   // mirando pela arma: só a arma aparece, colada na frente da câmera
+    // locomoção sem mirar: fuzil a tiracolo e mãos livres, como no Terminal War (o pacote de corrida é de mãos vazias)
+    const kind = WEAPONS[w.id]?.kind;
+    this.held.slung = !p.dead && !p.fp && !fp1 && !w.aiming && w.state === 'ready' && !w.melee && !nadeEq
+      && ['Fuzil', 'Submetralhadora', 'Sniper', 'Escopeta'].includes(kind) && p.grounded && p.speed > 3.2
+      && !this.weapons.fireDown;
+    // mira em 3ª pessoa (igual ao Terminal War): a arma fica na mão, o corpo continua visível e a câmera
+    // desliza para o ombro com zoom de FOV — antes a arma era colada à câmera e o avatar sumia no ADS
+    // pistola: estende os dois braços (o clipe do pacote é "low ready", com as mãos no queixo)
+    this.held.aimArm = isPistol && !!w.aiming && !p.dead && !fp1 && w.state === 'ready' && !nadeEq;
+    this.player.aimSideMul = isPistol ? 1.6 : 1;   // frame 0049: câmera bem mais lateral na pistola
+    this.held.update(!p.fp && !p.dead && !fp1, null, dt);
+    this.held.leftHandIK(!p.dead && !p.fp && !fp1 && !this.held.slung && w.state !== 'reload' && w.state !== 'switch' && !w.melee && !nadeEq, dt,
+      isPistol && w.aiming ? AIM_POLE : null);
+    a.visible = !p.fp && !fp1;
     this.showVM = fp1 && !p.fp && !!this.fpv;
     if (this.fpv && fp1) this.fpv.update(dt, { wid: w.id, switchK: nadeEq ? 1 : w.switchK, switchIn: nadeEq ? false : w.switchIn, speed: p.grounded ? p.speed : Math.min(p.speed, 2), air: !p.grounded,
       reloading: w.state === 'reload', reloadP: w.reloadP, mag: w.mag, aiming: !!w.aiming, reloadTime: WEAPONS[w.id]?.reload, reloadTotal: w.reloadTotal, adsK });
-    // na mira pela arma a cabeça (e o cabelo) some, senão tampa a visão da câmera colada na arma
-    if (this._head) this._head.scale.setScalar(p.aim > .3 && w.aiming ? .001 : 1);
+    // na mira em 3ª pessoa a cabeça continua (a câmera fica atrás do ombro, não dentro do personagem)
   }
   /** Posição da arma na mira pela arma: o centro da mira (holográfico) fica bem na frente da câmera, alinhado ao centro da tela. */
   _ads(id, k) {
@@ -408,8 +580,12 @@ export class Game {
     if (!this.paused) {
       let left = dt; while (left > 1e-6) { const d = Math.min(STEP, left); this.player.update(d); left -= d; }
       this.weapons.update(dt);
-      this.nades?.update(dt);
       this._updateAvatar(dt);
+      this.testDummyUpdate(dt);
+      // granada DEPOIS do avatar: a mão do arremesso é lida do osso já animado.
+      // Antes ela usava o quadro anterior e, com dt grande (headless), a granada
+      // aparecia flutuando longe da mão no meio do arremesso.
+      this.nades?.update(dt);
       this.bots?.update(dt);
       this.range?.update(dt);
       if (this.player.dead && (this.deadT -= dt) <= 0) this._respawnPlayer();
@@ -424,7 +600,7 @@ export class Game {
     if (this._fpsT >= .5) { this.fps = Math.round(this._fpsN / this._fpsT); this._fpsT = 0; this._fpsN = 0; }
     const p = this.player;
     this.hooks.onFrame?.({ fps: this.fps, time: this.time, health: Math.round(p.health), speed: p.speed, crouch: p.crouch, grounded: p.grounded,
-      x: p.pos.x, z: p.pos.z, yaw: p.yaw, weapon: this.weapons.hud(), nade: this.nades?.hud(), deadIn: p.dead ? Math.max(0, this.deadT) : 0,
+      x: p.pos.x, z: p.pos.z, yaw: p.bodyYaw ?? p.yaw, weapon: this.weapons.hud(), nade: this.nades?.hud(), deadIn: p.dead ? Math.max(0, this.deadT) : 0,
       score: this.bots?.scores.player || this.online?.myScore });
   }
 }

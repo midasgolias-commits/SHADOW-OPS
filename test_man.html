@@ -1,0 +1,29 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>test man</title>
+<style>html,body{margin:0;height:100%;background:#111}canvas{display:block}</style>
+<script type="importmap">{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a2026);
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .01, 100);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 2));
+const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(2, 4, 3); scene.add(d);
+const grid = new THREE.GridHelper(6, 12, 0x88aaff, 0x334455); scene.add(grid);
+const gltf = await new GLTFLoader().loadAsync('/assets/characters/game/man_game.glb');
+const o = gltf.scene; scene.add(o); o.updateMatrixWorld(true);
+const box = new THREE.Box3().setFromObject(o);
+window.__result = { box: { min: box.min.toArray(), max: box.max.toArray() }, rot: o.rotation.toArray(), children: o.children.map(c => ({ name: c.name, rot: c.rotation.toArray(), scale: c.scale.toArray() })) };
+cam.position.set(2.2, 1.4, 3.2); cam.lookAt(0, .9, 0);
+window.__resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+addEventListener('resize', window.__resize);
+renderer.setAnimationLoop(() => renderer.render(scene, cam));
+</script></body></html>

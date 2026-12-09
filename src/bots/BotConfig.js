@@ -8,6 +8,11 @@ export const DIFFS = {
 export const AGENT_COLOR = { viper: 0xd9482b, ghost: 0x3d8bd9, rook: 0xc9b458, nova: 0x53d36e };
 export const TEAM_COLOR = { att: 0x3d7fc9, def: 0xc2452a };   // MODO FAVELA: ataque = Polícia (azul), defesa = Bandido (vermelho)
 
+/** Zumbis (DAY Z / CAMPO DE TESTES): corpo a corpo, ouvem muito bem e não param de vir. */
+export const ZOMBIE_DIFF = { react: [.22, .55], err: .05, turn: 4.2, speed: 3.6, vision: 46, fov: 220, hs: 0, dmgMul: 1, hear: 1, burst: [1, 1], pause: [1.1, 1.8], strafe: 0, aimTau: .6 };
+export const ZOMBIE_KINDS = ['zombie_grim', 'zombie_hazmat', 'zombie_pxltiger', 'zombie_scream'];
+export const ZOMBIE_NAMES = { zombie_grim: 'GRIM', zombie_hazmat: 'HAZMAT', zombie_pxltiger: 'PXLTIGER', zombie_scream: 'SCREAM' };
+
 /** Distância em que cada arma rende mais (o bot tenta ficar por aí). */
 export const IDEAL = { m4a1s: 24, smg2: 13, sniper2: 48, magnum: 17, ak: 24, aug: 24, rifle: 24, smg: 13, sniper: 48, shotgun: 7, pistol: 17 };
 /** Raio em que o tiro é ouvido por inimigos. */

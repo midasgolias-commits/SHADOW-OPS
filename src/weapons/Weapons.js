@@ -14,8 +14,10 @@ export const WEAPONS = {
     dmg: 32, head: 4, limb: .75, falloff: .96, range: 200, pellets: 1,
     mag: 30, reserve: 90, reload: 2.4,
     spread: .0015, moveSpread: .007, botMoveSpread: .035, airSpread: .06, burstSpread: .0012,
-    recoil: { p: .011, y: .004, ramp: .1, cap: 10 }, speedMul: .95,
-    ads: { fov: 17, spreadMul: .4 }   // botão direito: mira pela própria arma, igual à Vector (um pouco mais de zoom por causa da luneta)
+    // J-01: com o fator .5 de WeaponSystem, .026 dá .013 rad/tiro (faixa 0,012–0,020)
+    // e .012 dá ±.006 de desvio lateral alternado.
+    recoil: { p: .026, y: .012, ramp: .1, cap: 10 }, speedMul: .95,
+    ads: { fov: 46, spreadMul: .4 }   // botão direito: mira em 3ª pessoa no ombro, zoom de FOV (igual ao Terminal War)
   },
   smg: {
     id: 'smg', slot: 2, name: 'VECTOR', kind: 'Submetralhadora', auto: true, rpm: 800,
@@ -23,7 +25,7 @@ export const WEAPONS = {
     mag: 30, reserve: 120, reload: 1.9,
     spread: .0025, moveSpread: .005, botMoveSpread: .02, airSpread: .05, burstSpread: .0014,
     recoil: { p: .007, y: .005, ramp: .08, cap: 12 }, speedMul: 1,
-    ads: { fov: 22, spreadMul: .4 }   // botão direito: mira pela própria arma (zoom ~2x; campo de visão VERTICAL em graus)
+    ads: { fov: 42, spreadMul: .4 }   // botão direito: mira em 3ª pessoa no ombro (FOV vertical em graus)
   },
   sniper: {
     id: 'sniper', slot: 3, name: 'L11', kind: 'Sniper', auto: false, rpm: 45,
@@ -45,7 +47,8 @@ export const WEAPONS = {
     dmg: 25, head: 3.5, limb: .8, falloff: .96, range: 120, pellets: 1,
     mag: 13, reserve: 52, reload: 1.7,
     spread: .003, moveSpread: .006, botMoveSpread: .03, airSpread: .05, burstSpread: .003,
-    recoil: { p: .018, y: .004, ramp: .15, cap: 5 }, speedMul: 1
+    recoil: { p: .018, y: .004, ramp: .15, cap: 5 }, speedMul: 1,
+    ads: { fov: 46, spreadMul: .55 }   // pistola: mira no ombro com zoom leve (Terminal War)
   },
   knife: {
     id: 'knife', slot: 6, name: 'BAIONETA M9', kind: 'Corpo a corpo', melee: true, auto: false, rpm: 100,

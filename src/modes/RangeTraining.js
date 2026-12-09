@@ -25,7 +25,7 @@ class Dummy {
     this.game = game; this.id = id; this.name = name; this.pos = new THREE.Vector3(x, 0, z); this.vel = new THREE.Vector3();
     this.yaw = 0;   // yaw 0 = olhando para -z: de frente para as baias
     this.on = false; this.total = 0; this.hits = 0; this.flash = 0;
-    const { obj, clips } = game.assets.instance('bot'); obj.scale.setScalar(.01);
+    const { obj, clips } = game.assets.instance('bot'); obj.scale.setScalar(game.assets.modelScale('bot'));
     this.obj = obj; this.anim = new CharacterAnimator(obj, clips);
     this.held = new HeldWeapon(obj, game.assets.weapons, 'bot'); this.held.attachTo(game.scene); this.held.set(RANGE_CFG.botWeapon);
     this.anim.withPose('fire', () => this.held.calibrate());

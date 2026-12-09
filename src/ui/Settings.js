@@ -34,7 +34,7 @@ export const SCHEMA = [
     { k: 'quality', label: 'Qualidade gráfica', type: 'select', options: [['low', 'Baixa'], ['medium', 'Média'], ['high', 'Alta']] }
   ] }
 ];
-export const SETTINGS_DEFAULTS = { volMusica: 1, volAmbiente: 1, volArmas: 1, fullscreen: false, firstPerson: false, adsSens: 1, camDist: 2.9, camSide: .48, camHeight: .29,
+export const SETTINGS_DEFAULTS = { volMusica: 1, volAmbiente: 1, volArmas: 1, fullscreen: false, firstPerson: false, adsSens: 1, camDist: 3.45, camSide: .56, camHeight: .09,
   chStyle: 'dot', chColor: '#ffffff', chSize: 6, chLen: 8, chThick: 2, chGap: 5, chOutline: true, chOpacity: 1, chDynamic: false };
 
 /** Aplica a mira configurada num elemento .xhair (a mira do HUD ou a prévia). */

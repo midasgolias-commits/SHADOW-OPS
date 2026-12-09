@@ -58,7 +58,7 @@ export class FirstPersonView {
     const key = new THREE.DirectionalLight(0xfff0dc, 1.9); key.position.set(1.5, 3, 1); this.scene.add(key);
     const fill = new THREE.DirectionalLight(0x9fb8d8, .6); fill.position.set(-2, 1, -2); this.scene.add(fill);
     const { obj, clips } = assets.instance(skin);
-    obj.scale.setScalar(.01); obj.rotation.y = Math.PI;   // de costas para a câmera (olhando para -z), como no Lab
+    obj.scale.setScalar(assets.modelScale(skin)); obj.rotation.y = Math.PI;   // de costas para a câmera (olhando para -z), como no Lab
     obj.traverse(n => { if (n.isMesh) { n.castShadow = n.receiveShadow = false; n.frustumCulled = false; } });
     this.scene.add(obj); this.obj = obj; this.clips = clips;
     this.arms = new ArmsOnly(obj); this.arms.on();   // só braços e mãos

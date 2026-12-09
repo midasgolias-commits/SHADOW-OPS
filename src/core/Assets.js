@@ -5,8 +5,8 @@ import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { WEAPON_MODELS, normalizeWeapon } from '../weapons/WeaponModels.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { ANIMS, FOLDER } from './AnimTable.js';
 import { loadGrips } from '../weapons/Grips.js';
+import { loadPoses } from '../player/Poses.js';
 export { ANIMS, AUTHORED } from './AnimTable.js';
 
 /**
@@ -30,7 +30,7 @@ export const KITS_V2 = {
 };
 
 export class Assets {
-  constructor() { this.ready = false; this.error = null; this.map = null; this.chars = {}; this.clips = {}; this.weapons = {}; this.progress = 0; }
+  constructor() { this.ready = false; this.error = null; this.map = null; this.maps = {}; this.chars = {}; this.clips = {}; this.weapons = {}; this.progress = 0; }
 
   /** opts.map = false: não carrega o mapa (Lab de Armas). */
   async load(onProgress = () => {}, opts = {}) {
@@ -39,10 +39,20 @@ export class Assets {
     const job = p => { const j = p.then(r => { tick(); return r; }); jobs.push(j); return j; };
     const mapP = opts.map === false ? Promise.resolve({ scene: null }) : job(gltf.loadAsync(A + 'maps/warehouse.glb'));
     const gripsP = loadGrips();   // ajustes de arma na mão (Lab de Armas)
-    const izzyP = job(fbx.loadAsync(A + 'characters/izzy.fbx'));
-    const botP = job(fbx.loadAsync(A + 'characters/bot.fbx'));
-    const animP = Object.entries(ANIMS).map(([id, file]) =>
-      job(fbx.loadAsync(encodeURI(`${A}anims/${FOLDER(id)}/${file}.fbx`)).then(o => [id, o.animations[0]])));
+    const posesP = loadPoses();   // ajustes de corpo/dedos/arma por animação (Pose Lab)
+    // operador novo: UM GLB com a malha, as texturas originais e TODAS as animações novas do Mixamo
+    // (padrão). ?char=old volta para o rig Mixamo antigo (man_game_anim2.glb), só como reserva.
+    const charQ = new URLSearchParams(location.search).get('char');
+    const charFile = charQ === 'old' ? 'man_game_anim2.glb' : 'man_game_accurig.glb';
+    const manP = job(gltf.loadAsync(A + 'characters/game/' + charFile));
+    // zumbis: cada GLB tem o próprio rig e as próprias animações (Idle, Walk, Run, Attack, Death). Nunca usam clipes humanos.
+    const ZOMBIES = {
+      zombie_grim: A + 'zombies/game/zombie_grim.glb',
+      zombie_hazmat: A + 'zombies/game/zombie_hazmat.glb',
+      zombie_pxltiger: A + 'zombies/game/zombie_pxltiger.glb',
+      zombie_scream: A + 'zombies/game/zombie_scream.glb'
+    };
+    const zP = opts.zombies === false ? [] : Object.entries(ZOMBIES).map(([kind, file]) => job(gltf.loadAsync(file).then(g => [kind, g])));
     // armas: se uma falhar, o jogo segue sem o modelo dela (aviso no console)
     // os arquivos das armas apontam para texturas originais que não existem aqui (as nossas são trocadas no normalizeWeapon):
     // um gerenciador que devolve uma imagem vazia evita os erros 404 no console
@@ -52,15 +62,22 @@ export class Assets {
     const wP = Object.entries(WEAPON_MODELS).map(([id, cfg]) => job((cfg.file.endsWith('.dae') ? dae.loadAsync(cfg.file).then(r => r.scene) : cfg.file.endsWith('.glb') ? gltf.loadAsync(cfg.file).then(r => r.scene) : cfg.file.endsWith('.obj') ? new OBJLoader(wm).loadAsync(cfg.file) : wfbx.loadAsync(cfg.file))
       .then(o => [id, normalizeWeapon(o, cfg, tl)]).catch(e => { console.warn('Arma sem modelo:', id, e); return [id, null]; })));
     const nadeP = job(this._loadGrenade(wm, tl).catch(e => { console.error('Granada: modelo não carregou (assets/weapons/grenade/grenade.fbx):', e); return null; }));
-    const [map, izzy, bot, ...rest] = await Promise.all([mapP, izzyP, botP, ...animP, ...wP]);
+    const [map, man, ...zAndW] = await Promise.all([mapP, manP, ...zP, ...wP]);
     this.grenade = await nadeP;
-    const anims = rest.slice(0, animP.length);
-    for (const [id, m] of rest.slice(animP.length)) if (m) { m.userData.asset = true; this.weapons[id] = m; }
+    const zs = zAndW.slice(0, zP.length);
+    for (const [id, m] of zAndW.slice(zP.length)) if (m) { m.userData.asset = true; this.weapons[id] = m; }
     await gripsP;
-    this.map = map.scene; if (this.map) this.map.userData.asset = true;
-    this.chars.izzy = this._prepChar(izzy); this.chars.bot = this._prepChar(bot);
-    for (const [id, clip] of anims) { clip.name = id; this.clips[id] = this._prepClip(id, clip); }
-    this._fillFingers();
+    await posesP;
+    this.map = map.scene; if (this.map) { this.map.userData.asset = true; this.maps.warehouse = this.map; }
+    this.chars.izzy = this._prepChar(man.scene);
+    this.clips = {};
+    for (const clip of man.animations) this.clips[clip.name] = this._prepClip(clip.name, clip);
+    this.chars.izzy.clips = this.clips;
+    for (const [kind, g] of zs) {
+      const c = this._prepChar(g.scene);
+      c.clips = this._zombieClips(g.animations);
+      this.chars[kind] = c;
+    }
     this.ready = true; return this;
   }
 
@@ -111,7 +128,10 @@ export class Assets {
       if (!K) throw new Error('kit desconhecido: ' + kit);
       // quais personagens já têm braços gerados neste kit (assets/config/bracos_gerados.json); sem o personagem, usa os da Izzy
       this._bracosP ??= fetch(A + 'config/bracos_gerados.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { kits: {} }).catch(() => ({ kits: {} }));
-      const lista = (await this._bracosP).kits?.[kit] || {}, who = lista[char] ? char : lista.izzy ? 'izzy' : char;
+      const lista = (await this._bracosP).kits?.[kit] || {};
+      // os kits v2 (faca, fuzis, pistola pesada...) só têm braços da Izzy por enquanto: pedir <kit>_<outro>.glb
+      // daria 404 e só depois cairia no fallback. Escolhe o arquivo que existe antes de baixar.
+      const who = lista[char] ? char : 'izzy';
       if (who !== char) console.warn(`Braços de "${char}" ainda não gerados no kit ${kit}: usando os da Izzy (rode "5 - GERAR BRACOS DOS PERSONAGENS.bat")`);
       let file = lista[who] || `assets/weapons/${K.dir}${kit}_${who}.glb`;
       const D = A + 'weapons/' + K.dir;
@@ -212,7 +232,8 @@ export class Assets {
     const raw = await new FBXLoader(wm).loadAsync(A + 'weapons/grenade/grenade.fbx');
     const map = tl.load(A + 'weapons/grenade/m67_d.jpg'), nrm = tl.load(A + 'weapons/grenade/m67_n.png');
     map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-    const mat = new THREE.MeshStandardMaterial({ map, normalMap: nrm, roughness: .55, metalness: .35, name: 'M67' });
+    // menos brilho especular: o metalness alto fazia a granada virar um ponto branco no sol
+    const mat = new THREE.MeshStandardMaterial({ map, normalMap: nrm, roughness: .72, metalness: .15, name: 'M67' });
     raw.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = mat; o.castShadow = true; } });
     raw.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(raw), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
@@ -220,6 +241,37 @@ export class Assets {
     raw.position.sub(mid); const g = new THREE.Group(); g.add(raw); g.scale.setScalar(k);
     const root = new THREE.Group(); root.add(g); root.name = 'grenade'; root.userData.asset = true;
     return root;
+  }
+
+  /**
+   * Mapa grande sob demanda (FAVELA, 40 MB): só baixa quando a partida escolhe esse mapa.
+   * Fica em cache entre partidas. O warehouse já vem no load() inicial.
+   * `fileOverride` vem do MapData (campo glb): assim a V2 de conferência pode ser
+   * carregada sem trocar o arquivo servido (`maps/favela.glb` continua intacto).
+   */
+  loadMap(id, onProgress = () => {}, fileOverride) {
+    const files = { favela: 'maps/favela.glb' };
+    let file = fileOverride || files[id];
+    if (!file) return Promise.resolve(null);
+    file = file.replace(/^assets\//, '');   // o loader já prefixa assets/
+    this._mapFile ??= {};
+    if (this.maps[id] && this._mapFile[id] === file) return Promise.resolve(this.maps[id]);
+    this._mapP ??= {};
+    return this._mapP[file] ??= new GLTFLoader().loadAsync(A + file, e => { if (e.total) onProgress(e.loaded / e.total); })
+      .then(async g => {
+        const scene = g.scene; scene.userData.asset = true;
+        if (id === 'favela') {
+          // o GLB não tem céu: carrega o panorama equirretangular junto
+          try {
+            const tex = await new THREE.TextureLoader().loadAsync(A + 'maps/favela/tex/sky_pano_game.jpg');
+            tex.mapping = THREE.EquirectangularReflectionMapping;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            scene.userData.sky = tex;
+          } catch (e) { console.warn('[favela] céu não carregou', e); }
+        }
+        this.maps[id] = scene; this._mapFile[id] = file; return scene;
+      })
+      .catch(e => { this._mapP[file] = null; throw e; });
   }
 
   /**
@@ -261,42 +313,47 @@ export class Assets {
     return { root: o, bones };
   }
 
-  /** Remove o deslocamento horizontal do quadril (quem move o personagem é a física). No pulo, o quadril não sobe (a física sobe). */
+  /**
+   * Tira o deslocamento horizontal do quadril (quem move o personagem é a física) e mantém a altura.
+   * No GLB do Mixamo a hierarquia é X = lado, Y = frente/trás, Z = altura (o quadril tem -90° em X).
+   * No pulo/salto a altura do quadril fica presa: a física é que sobe.
+   */
   _prepClip(id, clip) {
     const air = /jump|vault/.test(id);
     for (const t of clip.tracks) {
       if (!/Hips\.position$/.test(t.name)) continue;
       const v = t.values;
-      // salto por cima: guarda o caminho do quadril (cm) — a física usa para mover o jogador junto com a animação
-      if (id === 'knife_vault') clip.userData = { root: { t: Array.from(t.times), y: Array.from(v.filter((_, i) => i % 3 === 1)), z: Array.from(v.filter((_, i) => i % 3 === 2)) } };
-      for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; if (air) v[i + 1] = Math.min(v[i + 1], v[1]); }
+      for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 1] = v[1]; if (air) v[i + 2] = v[2]; }
     }
     return clip;
   }
 
-  /**
-   * Algumas animações vêm só com polegar e indicador: os outros dedos da Izzy voltariam para a pose de "T" (mão aberta, faca solta).
-   * Completa os dedos que faltam com a pose parada da mesma pasta (faca: segurando a faca; armas: segurando o fuzil).
-   */
-  _fillFingers() {
-    const FING = /(Thumb|Index|Middle|Ring|Pinky)\d/;
-    for (const [id, clip] of Object.entries(this.clips)) {
-      const ref = this.clips[id.startsWith('knife') ? 'knife_idle' : id.startsWith('pistol') ? 'pistol_idle' : 'idle']; if (!ref || ref === clip) continue;
-      const have = new Set(clip.tracks.map(t => t.name));
-      for (const t of ref.tracks) {
-        if (have.has(t.name) || !FING.test(t.name.split('.')[0])) continue;
-        const n = t.getValueSize(); clip.tracks.push(new t.constructor(t.name, [0], Array.from(t.values.slice(0, n))));
-      }
-    }
+  /** Mapeia os clipes PRÓPRIOS de cada zumbi para os ids que o CharacterAnimator entende. */
+  _zombieClips(anims) {
+    const by = Object.fromEntries(anims.map(c => [c.name, c]));
+    const out = {};
+    const put = (id, ...src) => { const c = src.map(n => by[n]).find(Boolean); if (c) { const k = c.clone(); k.name = id; out[id] = k; } };
+    put('idle', 'Idle');
+    put('walk_f', 'Walk_InPlace', 'Walk1_InPlace', 'Walk', 'Walk1');
+    put('run_f', 'Run_InPlace', 'Run');
+    put('fire', 'Attack');
+    put('death', 'FallingBack', 'FallingForward');
+    // o animador pede 8 direções; o zumbi não tem strafe: repete a locomoção da frente
+    const walk = out.walk_f, run = out.run_f, idle = out.idle, death = out.death, atk = out.fire;
+    for (const d of ['b', 'l', 'r', 'fl', 'fr', 'bl', 'br']) { out['walk_' + d] ??= walk; out['run_' + d] ??= run; out['sprint_' + d] ??= run; out['crouch_' + d] ??= walk; }
+    out.crouch_idle ??= idle; out.crouch_fire ??= atk; out.crouch_death ??= death;
+    out.jump ??= idle; out.jump_run ??= idle;
+    return out;
   }
 
-  /** Cópia do personagem com esqueleto próprio + clipes filtrados para os ossos que ele tem. */
+  /** Escala do modelo na cena: os GLBs novos (homem e zumbis) já estão em metros. */
+  modelScale() { return 1; }
+
+  /** Cópia do personagem com esqueleto próprio e os clipes que pertencem a ele (humanos x zumbis). */
   instance(kind) {
+    if (!this.chars[kind]) kind = 'izzy';
     const c = this.chars[kind], obj = cloneSkinned(c.root);
     obj.userData.asset = false; obj.userData.instance = true;
-    const key = '_clips_' + kind;
-    if (!this[key]) this[key] = Object.fromEntries(Object.entries(this.clips).map(([id, clip]) =>
-      [id, new THREE.AnimationClip(id, clip.duration, clip.tracks.filter(t => c.bones.has(t.name.split('.')[0])))]));
-    return { obj, clips: this[key] };
+    return { obj, clips: c.clips };
   }
 }

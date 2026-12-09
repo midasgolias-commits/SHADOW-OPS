@@ -29,8 +29,8 @@ const TIPS = [
 const MODES = {
   competitive: {
     name: 'MODO FAVELA', tag: '5v5',
-    desc: 'Polícia contra Bandido, 5 contra 5 com bots. A Polícia ataca os sites A e B; o Bandido defende. Ao entrar você escolhe o lado.',
-    facts: ['Polícia ou Bandido: você escolhe', 'Sites A e B em cada mapa', 'Warehouse e Celeiro'],
+    desc: 'PvP por pontos de captura: a Polícia invade e toma A e B; o Bandido defende. Ao entrar você escolhe o lado.',
+    facts: ['Polícia ou Bandido: você escolhe', 'Pontos de captura A e B', 'Warehouse e Celeiro'],
     play: 'JOGAR', hint: 'Escolha o lado e entre direto no mapa escolhido.', map: true
   },
   deathmatch: {
@@ -44,6 +44,18 @@ const MODES = {
     desc: 'Stand de tiro com bots-alvo de vida infinita. Todas as armas e munição infinita.',
     facts: ['Bot parado e bot andando', 'Todas as armas liberadas', 'Munição infinita'],
     play: 'INICIAR TREINO', hint: 'Stand de tiro: todas as armas e munição infinita.'
+  },
+  dayz: {
+    name: 'DAY Z', tag: 'ZUMBIS',
+    desc: 'Horda de zumbis no Campo de Testes: eles ouvem os tiros, perseguem, atacam e morrem. Sobreviva.',
+    facts: ['4 tipos de zumbi, corpo a corpo', 'Dano, reação e morte reais', 'Campo de Testes completo'],
+    play: 'ENTRAR NO DAY Z', hint: 'Zumbis perseguem pelo som e pela visão. Suba na plataforma e teste.'
+  },
+  test: {
+    name: 'CAMPO DE TESTES', tag: 'LAB',
+    desc: 'Arena estilo mapa de teste da Unreal: todas as animações, arma na mão, zumbis, dano e percurso.',
+    facts: ['42 animações no manequim', 'Soltar zumbi, matar, dano e reação', 'Vault, escada, agachar e 30 m'],
+    play: 'ABRIR O LAB', hint: 'Painel à direita: animação, arma, zumbis e dano. [ ] troca clipe; Z solta zumbi.'
   },
   custom: {
     name: 'CUSTOM', tag: 'SALA',

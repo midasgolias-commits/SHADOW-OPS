@@ -6,15 +6,36 @@
 import { WAREHOUSE as W } from './WarehouseData.js';
 import { CELEIRO as C } from './CeleiroData.js';
 import { RANGE } from './RangeData.js';
+import { FAVELA, favelaFloorAt } from './FavelaDataV2.js';
+import { TEST } from './TestData.js';
 
 /** Mapas jogáveis (o id vai no config da partida; o nome é o que aparece na sala). */
 export const MAPS = [
   { id: 'warehouse', name: 'WAREHOUSE' },
-  { id: 'celeiro', name: 'CELEIRO' }
+  { id: 'celeiro', name: 'CELEIRO' },
+  { id: 'favela', name: 'FAVELA' },
+  { id: 'teste', name: 'CAMPO DE TESTES' }
 ];
 
 export function buildMapData(id = 'warehouse') {
-  return id === 'celeiro' ? buildCeleiroData() : buildWarehouseData();
+  return id === 'celeiro' ? buildCeleiroData() : id === 'favela' ? buildFavelaData() : id === 'teste' ? buildTestData() : buildWarehouseData();
+}
+
+/** Caminho do visual do mapa (o campo glb do MapData é a fonte da verdade). */
+export function mapGlb(id = 'warehouse') {
+  return id === 'favela' ? (FAVELA.glb || 'assets/maps/favela.glb') : null;
+}
+
+
+/** CAMPO DE TESTES: arena de concreto montada por caixas (MapBuilder desenha e colide). */
+function buildTestData() {
+  const T = TEST;
+  return {
+    name: T.name, test: true, y0: 0, navCell: T.navCell, navSeed: T.navSeed,
+    bounds: T.bounds,
+    boxes: T.boxes.map(b => ({ min: b.min, max: b.max, tag: 'concrete', mat: b.mat, kind: b.kind })),
+    sites: T.sites, labels: T.labels, zones: T.zones, spawns: T.spawns
+  };
 }
 
 
@@ -35,6 +56,27 @@ function buildWarehouseData() {
     labels: [],
     zones: [{ team: 'att', x0: -39.5, z0: -10, x1: -31, z1: 10 }, { team: 'def', x0: 31, z0: -10, x1: 39.5, z1: 10 }],
     spawns: { attackers: att, defenders: def, dm }
+  };
+}
+
+/**
+ * FAVELA: quarteirão denso com beco em escadaria, praça/mirante, rua, bar, quiosque e vale de casas.
+ * Colisão em FavelaData.js (gerada por tools/favela/export_game.py); o visual é assets/maps/favela.glb.
+ * O piso é 2,5D: rua/terraços/beco/plaza têm alturas diferentes; floorAt orienta bots e minimapa.
+ */
+function buildFavelaData() {
+  const boxes = FAVELA.boxes.map(b => ({
+    min: { x: b[0], y: b[1], z: b[2] },
+    max: { x: b[3], y: b[4], z: b[5] },
+    tag: b[6],
+    kind: b[6] === 'floor' ? 'floor' : undefined
+  }));
+  return {
+    name: 'FAVELA', glb: FAVELA.glb || 'assets/maps/favela.glb', y0: 0,
+    navCell: FAVELA.navCell, navSeed: FAVELA.navSeed,
+    bounds: FAVELA.bounds, boxes,
+    sites: FAVELA.sites, labels: [], zones: FAVELA.zones,
+    spawns: FAVELA.spawns, floorAt: favelaFloorAt
   };
 }
 

@@ -16,3 +16,14 @@ Os arquivos vieram sem o texto de licença. Antes de divulgar o jogo, conferir n
 - Escopeta Shorty com animações — `_fonte/novos/shotgun2` (shotgunAnimated.fbx)
 - SST-30 (SMG) com animações — `_fonte/novos/smg2` (PistolArm.fbx)
 - Alterações: braços originais trocados pelos braços do personagem do jogo (adaptador universal `_fonte/bracos/assar_kit.py`).
+
+## Personagens
+
+- **Soldado tático** (Polícia) — modelo adquirido no CGTrader; licença paga, exceção aprovada pelo usuário (completar com link/autor da nota de compra).
+- **Military Tactical Suit** (Polícia) — DanlyVostok, Sketchfab. CC BY (Attribution).
+  https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed
+- **Thug 2** (Bandido) — Dakta.Grower.Nzl, Sketchfab. CC BY (Attribution).
+  https://sketchfab.com/3d-models/thug-2-7720317ccd9547b9b24b63cd147e3f4e
+- **Urban Black Guy** (Bandido) — recriação a partir do Blender Studio Human Base Meshes v1.4.1 (CC0), com referência visual de SNP / ssaraksh (Sketchfab).
+  https://studio.blender.org/characters/human-base-meshes/
+  https://sketchfab.com/3d-models/urban-black-guy-efee36abc3a54354bab6234473769c15

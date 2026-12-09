@@ -4,10 +4,11 @@ Uso (na pasta do index.html):  python tools/server.py 8000"""
 import http.server, socketserver, sys, os, json, shutil, time
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 GRIPS = os.path.join('assets', 'config', 'grips.json')
+POSES = os.path.join('assets', 'config', 'poses.json')   # Pose Lab: corpo/dedos/arma por animação
 PRESETS = os.path.join('assets', 'config', 'presets_claude.json')   # ajustes sugeridos pelo Claude (editáveis no Lab)
 SOUND_MAP = os.path.join('assets', 'config', 'sons_destino.json')   # o que você decidiu para cada som (ferramenta de sons do Lab)
 TEST_REPORT = os.path.join('tools', 'ultimo_teste.json')   # resultado do teste automático da 1ª pessoa (tools/fpcheck.js)
-TARGETS = {'/api/grips': GRIPS, '/api/presets': PRESETS, '/api/sons-destino': SOUND_MAP, '/api/test-report': TEST_REPORT}
+TARGETS = {'/api/grips': GRIPS, '/api/poses': POSES, '/api/presets': PRESETS, '/api/sons-destino': SOUND_MAP, '/api/test-report': TEST_REPORT}
 PACKS, GAME_SND = 'Sounds', os.path.join('assets', 'sounds')   # pacotes de som (só ouvir) e sons que o jogo usa
 AUDIO = ('.mp3', '.wav', '.ogg', '.m4a', '.flac')
 def _inside(path, root):
@@ -34,6 +35,8 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self._reply(200, out)
         if self.path.split('?')[0] == '/' + GRIPS.replace(os.sep, '/') and not os.path.exists(GRIPS):
             return self._reply(200, {'version': 1, 'chars': {}})   # nada salvo ainda no Lab de Armas
+        if self.path.split('?')[0] == '/' + POSES.replace(os.sep, '/') and not os.path.exists(POSES):
+            return self._reply(200, {'version': 1, 'chars': {}})   # nada salvo ainda no Pose Lab
         super().do_GET()
     def _reply(self, code, msg):
         b = json.dumps(msg).encode(); self.send_response(code)
@@ -78,7 +81,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if n <= 0 or n > 2_000_000: return self._reply(400, {'ok': False, 'erro': 'tamanho'})
         try:
             data = json.loads(self.rfile.read(n).decode('utf-8'))
-            if not isinstance(data, dict) or (dest == GRIPS and not isinstance(data.get('chars'), dict)): raise ValueError('formato')
+            if not isinstance(data, dict) or (dest == GRIPS and not isinstance(data.get('chars'), dict)) or (dest == POSES and not isinstance(data.get('chars'), dict)): raise ValueError('formato')
         except Exception as e:
             return self._reply(400, {'ok': False, 'erro': str(e)})
         os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -91,5 +94,8 @@ class H(http.server.SimpleHTTPRequestHandler):
 
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 socketserver.ThreadingTCPServer.allow_reuse_address = True
+# O jogo abre dezenas de texturas/modelos em paralelo; o backlog padrão (5) recusava
+# conexões (ERR_CONNECTION_REFUSED) e a tela ficava presa em "INICIALIZANDO 0%".
+socketserver.ThreadingTCPServer.request_queue_size = 128
 with socketserver.ThreadingTCPServer(('', port), H) as s:
     print(f'SHADOW OPS em http://localhost:{port}  (sem cache)'); s.serve_forever()

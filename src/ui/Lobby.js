@@ -12,7 +12,7 @@ const botGun = name => { let h = 7; for (const ch of String(name)) h = (h * 33 +
 const AGENTS = [
   { id: 'viper', name: 'VIPER', role: 'Assalto', c: '#d9482b', desc: 'Pressiona os corredores e abre espaço para o time entrar.' },
   { id: 'ghost', name: 'GHOST', role: 'Furtivo', c: '#3d8bd9', desc: 'Silencioso e paciente, flanqueia pelas rotas laterais.' },
-  { id: 'rook', name: 'ROOK', role: 'Defensor', c: '#c9b458', desc: 'Segura o bombsite e trava a entrada do inimigo.' },
+  { id: 'rook', name: 'ROOK', role: 'Defensor', c: '#c9b458', desc: 'Segura o ponto de captura e trava a entrada do inimigo.' },
   { id: 'nova', name: 'NOVA', role: 'Suporte', c: '#53d36e', desc: 'Coordena o time e cobre os companheiros.' }
 ];
 const BOT_NAMES = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'Indigo', 'Juliet', 'Kilo', 'Lima', 'Mike', 'Nash', 'Oscar'];
@@ -20,7 +20,7 @@ const DIFF = { k: 'diff', label: 'Dificuldade dos bots', v: 'normal', opts: [['e
 const MAP_CFG = { k: 'map', label: 'Mapa', v: 'warehouse', opts: MAPS.map(m => [m.id, m.name]) };
 const MODES = {
   competitive: {
-    title: 'MODO FAVELA', sub: 'Polícia contra Bandido, 5v5, C4, 13 rodadas e prorrogação.', teams: { att: 5, def: 5 },   // att = Polícia, def = Bandido
+    title: 'MODO FAVELA', sub: 'PvP por pontos de captura: Polícia e Bandido disputam A e B em 13 rodadas.', teams: { att: 5, def: 5 },   // att = Polícia, def = Bandido
     cfg: [MAP_CFG, DIFF, { k: 'round', label: 'Tempo da rodada', v: 100, opts: [[100, '1:40'], [120, '2:00']] },
       { k: 'ot', label: 'Prorrogação', v: 1, opts: [[1, 'Ativada'], [0, 'Desativada']] }]
   },
@@ -211,8 +211,8 @@ export class Lobby {
       const a = AGENTS[p.me ? s.agent : p.agent];
       players.push({ team, slot, me: !!p.me, bot: !!p.bot, name: p.me ? (s.name.trim() || 'Jogador') : p.name, agent: a.id });
     });
-    this.hooks.onStart?.({ mode: s.mode, title: M.title + (s.mode === 'competitive' ? ' 5v5' : ''), map: this.map.name, mapId: this.mapId,
-      me: players.find(p => p.me), players, bots: players.filter(p => p.bot), loadout: getLoadout(), ...s.cfg });
+    this.hooks.onStart?.({ mode: s.mode, title: M.title + (s.mode === 'competitive' ? ' — DOMÍNIO' : ''), map: this.map.name, mapId: this.mapId,
+      mapGlb: this.map.glb, me: players.find(p => p.me), players, bots: players.filter(p => p.bot), loadout: getLoadout(), ...s.cfg });
   }
 
   _issues() {

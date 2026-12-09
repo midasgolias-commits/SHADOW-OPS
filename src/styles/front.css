@@ -646,3 +646,13 @@
   filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
 .fm-brand-tx i{font-style:normal;color:#9da2a6;-webkit-text-fill-color:#9da2a6}
 @media (max-width:900px){.fm-brand-tx{font-size:18px}.fm-brand-ic{width:24px;height:24px}}
+
+/* ===================== CLIQUE PARA JOGAR (início automático pelo atalho) ===================== */
+#tapPlay{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;cursor:pointer;
+  background:radial-gradient(ellipse at 50% 45%,rgba(8,12,16,.35),rgba(4,6,9,.82))}
+#tapPlay.hidden{display:none}
+#tapPlay .tap-card{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 38px;
+  background:linear-gradient(180deg,rgba(14,19,24,.96),rgba(8,11,15,.92));border:1px solid rgba(217,180,74,.55);
+  box-shadow:0 20px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
+#tapPlay b{font:600 22px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.2em;color:#f2e7c4}
+#tapPlay span{font:12px/1.4 Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.06em;color:#9fb1c0}

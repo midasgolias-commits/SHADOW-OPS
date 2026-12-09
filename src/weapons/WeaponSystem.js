@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WEAPONS, ORDER } from './Weapons.js';
 import { Effects } from './Effects.js';
 import { vfov } from '../core/Fov.js';
+import { KNIFE_SLASH } from '../player/KnifeSlash.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FWD = new THREE.Vector3(), RIGHT = new THREE.Vector3(), UP = new THREE.Vector3(), ORG = new THREE.Vector3(), DIR = new THREE.Vector3();
@@ -23,7 +24,7 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0), _m = new THREE.Vector3(), _seg = ne
 export const MELEE = { start: .07, end: .23, yaw0: .38, yaw1: -.3, pitch0: .12, pitch1: -.16, steps: 3 };
 export const SWITCH = { out: .12, in: .2, inMelee: .16 };   // troca rápida (estilo Point Blank)
 export const AIM = {
-  recoilFollow: 22, recoilRecover: 7, recoilMaxP: .035, recoilMaxY: .015, adsRecoil: .7, scopeRecoil: .7,
+  recoilFollow: 22, recoilRecover: 7, recoilMaxP: .06, recoilMaxY: .015, adsRecoil: .7, scopeRecoil: .7,
   muzzleCheck: true, tracerLife: .07, tracerWidth: .012, fpMuzzleDepth: .6,
   debug: typeof location !== 'undefined' && /[?&]debugShots=1/.test(location.search)
 };
@@ -44,6 +45,7 @@ export class WeaponSystem {
     this.t = 0; this.fireDown = false; this.clicked = false; this.scoped = false;
     this.rc = { p: 0, y: 0 };   // recuo-alvo (rad): cada tiro soma; volta a 0 ao parar. A câmera segue em player.recoil.
     this.burst = 0; this.lastShot = -9; this.nextFire = 0;
+    this.meleeT = null;   // golpe de faca: tempo desde o início, para o arco procedural do braço (3ª pessoa)
     this.state = 'ready'; this.until = 0; this.reloadStart = 0; this.switchStart = 0; this.swapAt = 0; this.pending = null;
     this.loadout = loadout.slice();   // ordem das teclas: com mochila = [principal, secundária, arma branca] (1, 2, 3)
     this.owned = new Set(loadout); this.ammo = {}; this.last = null; this.scopeOn = false;
@@ -73,7 +75,7 @@ export class WeaponSystem {
   addHitTester(fn) { this.testers.push(fn); }
 
   _equip(id) {
-    this.cur = id; this.scoped = false;
+    this.cur = id; this.scoped = false; this.meleeT = null;
     this.player.speedMul = WEAPONS[id].speedMul ?? 1;
   }
 
@@ -145,7 +147,7 @@ export class WeaponSystem {
     }
     // recuo da câmera: sobe e desvia para o lado (sorteado); o tiro rápido acumula até o limite; volta sozinho (update)
     const R = w.recoil, f = (1 + R.ramp * this.burst) * (this.player.crouch ? .8 : 1) * (this.scopeOn ? AIM.scopeRecoil : this.scoped ? AIM.adsRecoil : 1);
-    const kp = R.p * f * .5, ky = (Math.random() - .5) * 2 * R.y * f * .5;
+    const kp = R.p * f * .5, side = (this.burst % 2) ? 1 : -1, ky = side * R.y * f * .5;
     this.rc.p = Math.min(this.rc.p + kp, AIM.recoilMaxP); this.rc.y = clamp(this.rc.y + ky, -AIM.recoilMaxY, AIM.recoilMaxY);
     this.burst = Math.min(this.burst + 1, R.cap); this.lastShot = t;
   }
@@ -159,6 +161,7 @@ export class WeaponSystem {
     this.nextFire = this.t + 60 / w.rpm;
     this.audio.play('knife'); this.onAction?.('melee', w);
     this.swing = { w, t0: this.t, last: 0, hit: new Set(), wall: false };
+    this.meleeT = 0;   // o arco visual do braço usa o mesmo tempo do golpe (0..KNIFE_SLASH.dur)
   }
   _swingUpdate() {
     const s = this.swing; if (!s) return;
@@ -228,6 +231,7 @@ export class WeaponSystem {
 
   update(dt) {
     this.t += dt; const t = this.t, w = this.w, a = this.ammo[this.cur], cam = this.camera;
+    if (this.meleeT != null) { this.meleeT += dt; if (this.meleeT >= KNIFE_SLASH.dur) this.meleeT = null; }
     if (!this.active()) this.fireDown = false;
     if (this.player.dead) this.scoped = false;
     this.player.applyLook();   // a câmera precisa refletir o olhar atual antes do tiro
@@ -289,7 +293,7 @@ export class WeaponSystem {
   refill() {
     for (const id of this.owned) this.ammo[id] = { mag: WEAPONS[id].mag ?? 0, reserve: WEAPONS[id].reserve ?? 0 };
     this.state = 'ready'; this.pending = null; this.scoped = false; this.burst = 0; this.rc.p = this.rc.y = 0; this.player.recoil.p = this.player.recoil.y = 0; this.nextFire = this.t + .4;
-    this.fireDown = false; this.clicked = false;
+    this.fireDown = false; this.clicked = false; this.swing = null; this.meleeT = null;
   }
 
   /** Dados para o HUD. (A mira fica fixa no centro: não há deslocamento por recuo.) */

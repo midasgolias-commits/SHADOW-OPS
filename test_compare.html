@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>compare</title>
+<style>html,body{margin:0;height:100%;background:#20262e;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const clipName = q.get('clip') || 'idle';
+const frac = +(q.get('t') || .45);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x20262e);
+const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .01, 100);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 2.4));
+const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(2.5, 5, 4); scene.add(d);
+const d2 = new THREE.DirectionalLight(0xbfd4ff, 1.1); d2.position.set(-3, 2, -4); scene.add(d2);
+scene.add(new THREE.GridHelper(10, 20, 0x88aaff, 0x3a4655));
+const loader = new GLTFLoader();
+const files = [
+  ['OLD', '/assets/characters/game/man_game_anim.glb', -1.15],
+  ['NEW', '/assets/characters/game/man_retarget_test.glb', 1.15]
+];
+const infos = [];
+for (const [label, file, x] of files) {
+  const g = await loader.loadAsync(file);
+  const o = g.scene; o.position.x = x; scene.add(o); o.updateMatrixWorld(true);
+  const clip = g.animations.find(a => a.name === clipName) || g.animations[0];
+  const mixer = new THREE.AnimationMixer(o); const a = mixer.clipAction(clip);
+  a.play(); a.time = Math.max(0, Math.min(clip.duration * frac, clip.duration - .001)); mixer.update(0);
+  let hand = null; o.traverse(n => { if (!hand && n.isBone && /LeftHand$/.test(n.name)) hand = n; });
+  const qq = new THREE.Quaternion(); if (hand) hand.getWorldQuaternion(qq);
+  const pos = new THREE.Vector3(); if (hand) hand.getWorldPosition(pos);
+  infos.push({ label, file, clip: clip.name, time: a.time, handQ: qq.toArray().map(v => +v.toFixed(3)), handP: pos.toArray().map(v => +v.toFixed(3)) });
+}
+window.__info = infos;
+cam.position.set(0, 1.55, 6.2); cam.lookAt(0, 1.05, 0);
+renderer.setAnimationLoop(() => renderer.render(scene, cam));
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+</script></body></html>

@@ -62,7 +62,7 @@ let char = null, held = null, mixer = null, base = null, over = null, overCache 
 function makeChar() {
   if (char) { gizmo.detach(); scene.remove(char); held.dispose(); mixer.stopAllAction(); mixer.uncacheRoot(char); }
   const { obj, clips } = assets.instance(st.kind);
-  obj.scale.setScalar(.01); obj.rotation.y = Math.PI;   // de costas para a câmera, como no jogo
+  obj.scale.setScalar(assets.modelScale(st.kind)); obj.rotation.y = Math.PI;   // de costas para a câmera, como no jogo
   scene.add(obj); char = obj; char.userData.clips = clips;
   char.userData.arms?.dispose(); char.userData.arms = new ArmsOnly(obj);   // 1ª pessoa: só braços e mãos
   held = new HeldWeapon(obj, assets.weapons, st.kind); held.attachTo(scene); held.set(st.wid);
@@ -424,7 +424,7 @@ function setView(v) {
  */
 function copyIzzyToBot() {
   const src = draft.chars.izzy; if (!src) return 0;
-  const mk = kind => { const { obj, clips } = assets.instance(kind); obj.scale.setScalar(.01); obj.rotation.y = Math.PI; obj.updateMatrixWorld(true);
+  const mk = kind => { const { obj, clips } = assets.instance(kind); obj.scale.setScalar(assets.modelScale(kind)); obj.rotation.y = Math.PI; obj.updateMatrixWorld(true);
     const h = new HeldWeapon(obj, assets.weapons, kind); const ca = new CharacterAnimator(obj, clips); return { obj, h, ca }; };
   const I = mk('izzy'), B = mk('bot'), out = {};
   const Hq = new THREE.Quaternion(), Hp = new THREE.Vector3(), Ip = new THREE.Vector3(), e = new THREE.Euler(), R = n => +n.toFixed(5);

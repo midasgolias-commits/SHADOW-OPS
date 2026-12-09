@@ -32,8 +32,8 @@ const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
  */
 const W = 'assets/weapons/';
 export const WEAPON_MODELS = {
-  rifle:   { file: W + 'rifle/ar15.fbx', ads: { back: .42, up: 0, dx: 0, dy: 0, sight: { y: .18, z: .03 } }, glass: /Glass/i, lift: /^Scope/, hand2: .28,   // sight: centro da janela do holográfico (a detecção automática erra neste modelo)
-             len: .92, grip: .36, gripDown: .22, tex: { 'texture set 1': W + 'rifle/set1.jpg', 'texture set 2': W + 'rifle/set2.jpg' } },
+  rifle:   { file: W + 'rifle/ar15.fbx', ads: { back: .42, up: 0, dx: 0, dy: 0, sight: { y: .18, z: .03 } }, glass: /Glass/i, lift: /^Scope/, hand2: .305, hand2Down: -.124, hand2Side: .153, ik: false,   // sight: centro da janela do holográfico (a detecção automática erra neste modelo)
+             len: .92, grip: .279, gripDown: .128, tex: { 'texture set 1': W + 'rifle/set1.jpg', 'texture set 2': W + 'rifle/set2.jpg' } },
   // AUG A3 (bullpup): punho no meio da arma, carregador atrás dele; luneta embutida (vidro = OpticLense); medidas tiradas do arquivo;
   // hand2/hand2Down: mão esquerda na empunhadura vertical da frente; hand2Rot: giro da mão (graus) para fechar em volta dela
   aug:     { file: W + 'aug/aug.fbx', len: .79, grip: .39, gripDown: .1, hand2: .19, hand2Down: .02, hand2Rot: [45, -90, -90], glass: /Lense/i, tex: { '*': W + 'aug/color.jpg' }, scopeCut: { tan: .094, near: .125, far: .8 },
@@ -47,12 +47,12 @@ export const WEAPON_MODELS = {
   sniper2: { file: W + 'vm/sniper2_parada.glb', hand2: .34, len: 1.15, grip: .33, gripDown: .2, glass: /lens|vidro/i, tex: { '*': W + 'vm/sniper2_sniper_color.jpg' }, pbr: { '*': W + 'vm/sniper2_sniper' }, flipTex: true },
   m4a1s:   { file: W + 'vm/m4a1s_parada.glb', len: 1.0, grip: .34, gripDown: .22, hand2: .3, tex: { '*': W + 'vm/m4a1s_corpo_color.jpg' }, pbr: { '*': W + 'vm/m4a1s_corpo' }, flipTex: true },
   smg2:    { file: W + 'vm/smg2_parada.glb', len: .62, grip: .4, gripDown: -.17, hand2: .2, tex: { 'arma:Material_458': W + 'vm/smg2_guarda_color.jpg', '*': W + 'vm/smg2_corpo_color.jpg' }, pbr: { 'arma:Material_458': W + 'vm/smg2_guarda', '*': W + 'vm/smg2_corpo' }, flipTex: true },
-  magnum:  { file: W + 'vm/magnum_parada.glb', hand2: .04, hand2Down: .05, len: .3, grip: .25, gripDown: .45, tex: { '*': W + 'vm/magnum_arma_color.jpg' }, pbr: { '*': W + 'vm/magnum_arma' }, flipTex: true },
+  magnum:  { file: W + 'vm/magnum_parada.glb', curl: .8, lhSame: true, ik: false, hand2: .04, hand2Down: .05, len: .3, grip: .25, gripDown: .45, tex: { '*': W + 'vm/magnum_arma_color.jpg' }, pbr: { '*': W + 'vm/magnum_arma' }, flipTex: true },
   faca2:   { file: W + 'vm/faca_parada.glb', len: .3, grip: .16, gripDown: .5, tex: { '*': W + 'vm/faca_knife_color.jpg' }, pbr: { '*': W + 'vm/faca_knife' }, flipTex: true },
   shotgun: { file: W + 'vm/shotgun2_parada.glb', hand2: .38, len: .8, grip: .28, gripDown: .2, tex: { '*': W + 'vm/shotgun2_boomstick_color.jpg' }, pbr: { '*': W + 'vm/shotgun2_boomstick' }, flipTex: true },
   // SPAS-12 antiga (até 03/11): shotgun: { file: W + 'shotgun/spas.dae', hand2: .34, len: 1.0, grip: .3, gripDown: .2, tex: { Parts1: W + 'shotgun/parts1.jpg', Parts2: W + 'shotgun/parts2.jpg' } },
   // pistola: Glock do pacote "Pistol 43 Tactical" (desde 29/10; peças separadas: ferrolho, cano, carregador…). A P-19 (Magnum) antiga fica guardada abaixo.
-  pistol:  { file: W + 'glock_fps/glock_world.fbx', hand2: .04, hand2Down: .05, len: .19, grip: .3, gripDown: .12, tex: { '*': W + 'glock_fps/glock_base.jpg' }, pbr: { '*': W + 'glock_fps/glock' } },
+  pistol:  { file: W + 'glock_fps/glock_world.fbx', curl: .8, lhSame: true, ik: false, hand2: -.03, hand2Down: .01, len: .19, grip: .3, gripDown: .12, tex: { '*': W + 'glock_fps/glock_base.jpg' }, pbr: { '*': W + 'glock_fps/glock' } },
   // pistolOld: { file: W + 'pistol/magnum.fbx', hand2: .04, hand2Down: .05, cull: { axis: 'x', below: -50 }, len: .3, grip: .25, gripDown: .45, tex: { '*': W + 'pistol/color.jpg' } },
   // faca de energia (convertida do .blend com o Blender do usuário); Material.001 = lâmina que brilha
   // faca: M9 Bayonet (lâmina de aço, guarda, cabo) com materiais completos (cor, relevo, metal/aspereza) — desde 28/10
@@ -174,7 +174,9 @@ export function normalizeWeapon(obj, cfg, texLoader) {
 }
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(),
-  _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _hq = new THREE.Quaternion(), _rel = new THREE.Quaternion();
+  _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _hq = new THREE.Quaternion(), _rel = new THREE.Quaternion(),
+  _shq = new THREE.Quaternion(), _slF = new THREE.Vector3(), _slU = new THREE.Vector3(), _slR = new THREE.Vector3(),
+  _slV = new THREE.Vector3(), _slM = new THREE.Vector3(), _slBasis = new THREE.Matrix4(), _slQ = new THREE.Quaternion();
 
 /**
  * Prende armas a um personagem animado, como se estivessem coladas na mão direita.
@@ -182,11 +184,15 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _f = new THREE.Vector3
  * e depois fica fixa: em qualquer animação a arma acompanha a mão, sem girar quando a mão esquerda sai do guarda-mão.
  */
 const _cq = new THREE.Quaternion(), _cx = new THREE.Vector3(1, 0, 0), _ce = new THREE.Euler();
-const _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _fc = new THREE.Vector3(), _fd = new THREE.Vector3(), _fe = new THREE.Vector3(), _ff = new THREE.Vector3();
-const _fq = new THREE.Quaternion(), _fp = new THREE.Quaternion(), _fw = new THREE.Quaternion(), _qI = new THREE.Quaternion();
+const _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _fc = new THREE.Vector3(), _fd = new THREE.Vector3(), _fe = new THREE.Vector3(), _ff = new THREE.Vector3(), _fcur = new THREE.Vector3(), _ft1 = new THREE.Vector3(), _ft2 = new THREE.Vector3();
+const _fq = new THREE.Quaternion(), _fp = new THREE.Quaternion(), _pfw = new THREE.Quaternion(), _qI = new THREE.Quaternion();
 /** Mão fechada: dobra de cada falange (graus, base → ponta) com "Fechar a mão" = 1. sign: lado para onde os dedos dobram. */
 export const FIST = { finger: [60, 90, 55], thumb: [35, 40, 35], sign: 1 };   // dedos dobram em volta do eixo X do osso
-const _lt = new THREE.Vector3();
+const _plt = new THREE.Vector3();
+// temporários da mira de pistola (IK dos dois braços)
+const _prp = new THREE.Vector3(), _plp = new THREE.Vector3(), _prt = new THREE.Vector3(), _pkLT = new THREE.Vector3();
+const _pkFW = new THREE.Vector3(), _pup = new THREE.Vector3(), _plfv = new THREE.Vector3(), _ppole = new THREE.Vector3();
+const _prq = new THREE.Quaternion(), _plq = new THREE.Quaternion(), _pcw = new THREE.Quaternion();
 const BLADE = id => id === 'knife' || id === 'karambit';   // armas brancas (mesma pegada de faca na mão)
 const KNIFE_REL = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI / 2));
 export class HeldWeapon {
@@ -197,8 +203,17 @@ export class HeldWeapon {
   constructor(charObj, models, kind = 'izzy', { flashLight = false, skins = false } = {}) {
     this.skins = skins; this.wskin = 'padrao';
     this.char = charObj; this.models = models; this.cur = null; this.id = null; this.rel = null; this.kind = kind;
+    // pose do clipe (Pose Lab): sobrescreve arma, mão esquerda, punho e dedos só naquela animação
+    this.pose = null;
+    // rig CC/AccuRIG: a arma segue o eixo dos dedos (Y da mão), não o vetor mão→mão
+    // (a mão esquerda fica alta/à esquerda e jogava o cano para cima/para o lado)
+    this.handAxis = false;
+    charObj.traverse(n => { if (n.isBone && n.name.startsWith('CC_Base_')) this.handAxis = true; });
     this.scene = 'idle';   // cena atual (parado, andando, atirando...): escolhe o ajuste salvo no Lab
     this.live = null; this.liveLH = null;   // Lab: ajuste sendo editado (ainda não salvo)
+    // giro do punho esquerdo em volta do cano (rad): a mão da pose de mira é capturada como referência;
+    // no rig Mixamo antigo -90° deitava a mão no guarda-mão; no CC/AccuRIG a palma já nasce virada para ele.
+    this.lhTwist = this.handAxis ? 0 : -Math.PI / 2;
     this.offP = new THREE.Vector3(); this.offQ = new THREE.Quaternion(); this.snap = true;
     this.baseQ = new THREE.Quaternion(); this.basePos = new THREE.Vector3();
     this.kickT = 9;   // tempo desde o último tiro (tranco)
@@ -209,9 +224,36 @@ export class HeldWeapon {
       else if (/RightHandIndex1$/.test(n.name)) this.ri = n;
       else if (/RightHand(Pinky|Ring)1$/.test(n.name)) this.rp = n;   // outra ponta da linha dos nós dos dedos (Izzy tem anelar, não mindinho)
     });
+    // rigs reaproveitados (Urban) podem vir com os ossos de dedo fora do punho: um dedo a 1 m da mão
+    // jogaria a palma (e a arma) para longe. Só usa o dedo se ele estiver de fato na mão.
+    if (this.rh) {
+      const hand = this.rh.getWorldPosition(new THREE.Vector3()), fp = new THREE.Vector3();
+      for (const k of ['ri', 'rp']) {
+        const b = this[k]; if (b && b.getWorldPosition(fp).distanceTo(hand) > .25) this[k] = null;
+      }
+    }
     this.holder = new THREE.Group(); this.holder.userData.instance = true;
     this.la = this.lh?.parent?.parent; this.lf = this.lh?.parent;   // braço e antebraço esquerdos (IK)
+    this.ra = this.rh?.parent?.parent; this.rf = this.rh?.parent;   // braço e antebraço direitos (mira de pistola)
+    this.aimArm = false;   // mira de pistola em 3ª pessoa: estica os dois braços (ver pistolArmIK)
     this.ikW = 0;
+    // a tiracolo: correndo/andando sem mirar, o fuzil vai para as costas e as mãos ficam livres (como no Terminal War).
+    // A arma continua sendo a mesma malha: só muda a transformação, sem clipe de "guardar" (o run do pacote é de mãos vazias).
+    this.slung = false;
+  }
+  /** Fuzil a tiracolo: cano para cima sobre o ombro esquerdo, apoiado nas costas (espaço local do personagem). */
+  _slingPose() {
+    const mz = this.cur.userData.muzzle; if (!mz) return false;
+    // eixos no espaço do personagem: +x = esquerda, +y = cima, -z = costas
+    this.char.getWorldQuaternion(_shq);
+    _slF.set(.62, .78, .05).normalize().applyQuaternion(_shq);       // cano: ombro esquerdo, para cima
+    _slU.set(-.06, .10, -1).normalize().applyQuaternion(_shq);       // mira virada para fora das costas
+    _slR.crossVectors(_slU, _slF).normalize(); _slU.crossVectors(_slF, _slR).normalize();
+    _slBasis.makeBasis(_slR, _slU, _slF); _slQ.setFromRotationMatrix(_slBasis);
+    this.cur.quaternion.copy(_slQ);
+    this.char.localToWorld(_slM.set(.34, 1.70, -.20));                // ponta do cano acima do ombro esquerdo
+    this.cur.position.copy(_slM).sub(_slV.copy(mz).applyQuaternion(_slQ));
+    return true;
   }
   attachTo(scene) { scene.add(this.holder); if (this.flash.light) scene.add(this.flash.light); }   // a luz fica sempre na cena (trocar o número de luzes recompila tudo)
   /** Clarão de um tiro. auto: segurando o gatilho; small: mirando pela arma (menor, não tapa a mira). */
@@ -265,73 +307,146 @@ export class HeldWeapon {
   calibrate(blend = 1) {
     if (!this.rh || !this.lh) return;
     this.char.updateMatrixWorld(true);
-    const palm = this._palm(_a); this.lh.getWorldPosition(_b); _f.subVectors(_b, palm);
-    if (_f.lengthSq() < 1e-4) return;
-    _f.normalize(); _u.set(0, 1, 0); _r.crossVectors(_u, _f).normalize(); _u.crossVectors(_f, _r).normalize();
-    _m.makeBasis(_r, _u, _f); _q.setFromRotationMatrix(_m);
+    const palm = this._palm(_a);
     this.rh.getWorldQuaternion(_hq);
+    if (this.handAxis) {
+      // cano = eixo dos dedos (Y do osso da mão); topo da arma o mais vertical possível
+      _f.set(0, 1, 0).applyQuaternion(_hq).normalize();
+      _u.set(0, 1, 0).addScaledVector(_f, -_f.y);
+      if (_u.lengthSq() < 1e-6) _u.set(0, 0, 1);   // mão apontando para cima/baixo
+      _u.normalize(); _r.crossVectors(_u, _f).normalize(); _u.crossVectors(_f, _r).normalize();
+    } else {
+      this.lh.getWorldPosition(_b); _f.subVectors(_b, palm);
+      if (_f.lengthSq() < 1e-4) return;
+      _f.normalize(); _u.set(0, 1, 0); _r.crossVectors(_u, _f).normalize(); _u.crossVectors(_f, _r).normalize();
+    }
+    _m.makeBasis(_r, _u, _f); _q.setFromRotationMatrix(_m);
     const rel = _rel.copy(_hq).invert().multiply(_q);
     if (!this.rel || blend >= 1) this.rel = rel.clone(); else this.rel.slerp(rel, blend);
+    // pegada da mão esquerda: orientação da mão esquerda VISTA PELA MÃO DIREITA na pose de mira.
+    // Aplicada em todas as cenas (a mão nunca fica virada de barriga para cima segurando o ar).
+    this.lh.getWorldQuaternion(_hq0);
+    this.lhRel = _hq.clone().invert().multiply(_hq0);
   }
   /**
-   * Fecha os dedos da mão direita (0..1) por cima da animação. Pode ser chamado várias vezes no mesmo quadro sem acumular:
-   * se o osso ainda está com o valor que nós pusemos, volta primeiro ao da animação.
+   * Fecha os dedos de uma mão (0..1) por cima da animação. side: 'R' (direita) ou 'L' (esquerda).
+   * Pode ser chamado várias vezes no mesmo quadro sem acumular: se o osso ainda está com o valor
+   * que nós pusemos, volta primeiro ao da animação.
    */
-  _curl(k, wrist = null) {
+  _curl(k, wrist = null, side = 'R', weights = null) {
+    const isL = side === 'L', hand = isL ? this.lh : this.rh;
+    if (!hand) return;
     // punho (mão direita inteira): giro em graus [x, y, z] por cima da animação — a arma/faca vai junto
-    if (!this._wr) this._wr = { b: this.rh, base: new THREE.Quaternion(), set: new THREE.Quaternion(), on: false };
-    { const f = this._wr; if (f.b) { if (f.on && f.b.quaternion.equals(f.set)) f.b.quaternion.copy(f.base); f.on = false;
-      if (wrist && (wrist[0] || wrist[1] || wrist[2])) { f.base.copy(f.b.quaternion); f.b.quaternion.multiply(_cq.setFromEuler(_ce.set(wrist[0] * DEG, wrist[1] * DEG, wrist[2] * DEG, 'XYZ'))); f.set.copy(f.b.quaternion); f.on = true; } } }
+    if (!isL) {
+      if (!this._wr) this._wr = { b: this.rh, base: new THREE.Quaternion(), set: new THREE.Quaternion(), on: false };
+      { const f = this._wr; if (f.b) { if (f.on && f.b.quaternion.equals(f.set)) f.b.quaternion.copy(f.base); f.on = false;
+        if (wrist && (wrist[0] || wrist[1] || wrist[2])) { f.base.copy(f.b.quaternion); f.b.quaternion.multiply(_cq.setFromEuler(_ce.set(wrist[0] * DEG, wrist[1] * DEG, wrist[2] * DEG, 'XYZ'))); f.set.copy(f.b.quaternion); f.on = true; } } }
+    }
     // dedos: punho "humano" — cada falange é alinhada com a anterior (tira o dedo torto/aberto da animação) e dobrada
     // em volta do eixo dos nós dos dedos (indicador → anelar), igual a uma mão fechando de verdade
-    if (!this._fing) {
-      this._fing = []; const by = {}; this.char.traverse(n => { const m = n.isBone && /RightHand(Index|Middle|Ring|Pinky|Thumb)([1-4])$/.exec(n.name); if (m) (by[m[1]] ??= [])[+m[2] - 1] = n; });
-      this._fingChains = Object.entries(by).map(([name, bs]) => ({ thumb: name === 'Thumb', bs: bs.filter(Boolean) })).filter(c => c.bs.length >= 3);
-      for (const c of this._fingChains) for (const b of c.bs.slice(0, 3)) this._fing.push({ b, base: new THREE.Quaternion(), set: new THREE.Quaternion(), on: false });
-      const f1 = n => this._fingChains.find(c => c.bs[0].name.includes(n))?.bs[0]; this._knu = [f1('Index'), f1('Pinky') || f1('Ring')];
+    const fingKey = isL ? '_fingL' : '_fing', chainsKey = isL ? '_fingChainsL' : '_fingChains', knuKey = isL ? '_knuL' : '_knu';
+    if (!this[fingKey]) {
+      const fing = [], by = {}, prefix = isL ? 'LeftHand' : 'RightHand';
+      this.char.traverse(n => { const m = n.isBone && new RegExp(prefix + '(Index|Middle|Ring|Pinky|Thumb)([1-4])$').exec(n.name); if (m) (by[m[1]] ??= [])[+m[2] - 1] = n; });
+      const chains = Object.entries(by).map(([name, bs]) => ({ thumb: name === 'Thumb', bs: bs.filter(Boolean) })).filter(c => c.bs.length >= 3);
+      for (const c of chains) for (const b of c.bs.slice(0, 3)) fing.push({ b, base: new THREE.Quaternion(), set: new THREE.Quaternion(), on: false });
+      const f1 = n => chains.find(c => c.bs[0].name.includes(n))?.bs[0];
+      this[fingKey] = fing; this[chainsKey] = chains; this[knuKey] = [f1('Index'), f1('Pinky') || f1('Ring')];
     }
-    for (const f of this._fing) { if (f.on && f.b.quaternion.equals(f.set)) f.b.quaternion.copy(f.base); f.on = false; }   // volta à animação
-    if (k > 0 && this._knu[0] && this._knu[1]) {
-      this.rh.updateWorldMatrix(true, true);
-      const H = this.rh.getWorldPosition(_fa).clone(), across = this._knu[0].getWorldPosition(_fb).sub(this._knu[1].getWorldPosition(_fc)).normalize();
-      // lado da palma: normal da mão, virada para onde as pontas dos dedos já dobram na animação
-      const mid = this._fingChains.find(c => /Middle/.test(c.bs[0].name)) || this._fingChains.find(c => !c.thumb);
-      const along = mid.bs[0].getWorldPosition(_fd).sub(H).normalize(), palm = new THREE.Vector3().crossVectors(across, along).normalize();
-      let side = 0; for (const c of this._fingChains) if (!c.thumb) { const t = c.bs[c.bs.length - 1].getWorldPosition(_fb), b0 = c.bs[0].getWorldPosition(_fc); side += t.sub(b0).dot(palm); }
-      if (Math.abs(side) < 1e-4) { const t = this._fingChains.find(c => c.thumb); if (t) side = t.bs[t.bs.length - 1].getWorldPosition(_fb).sub(H).dot(palm); }
-      if (side < 0) palm.negate(); palm.multiplyScalar(FIST.sign);
-      const knuW = this._knu[0].getWorldPosition(new THREE.Vector3()).distanceTo(this._knu[1].getWorldPosition(_fb));   // largura da mão
-      const chains = [...this._fingChains].sort((a, b) => a.thumb - b.thumb);   // polegar por último: ele fecha por cima dos dedos já dobrados
-      for (const c of chains) {
-        const ang = c.thumb ? FIST.thumb : FIST.finger;
-        let prev = c.bs[0].getWorldPosition(_fd).sub(H).normalize();
-        // polegar: mira o meio do indicador/médio já fechados (por fora, do lado da palma) — cruza na frente dos dedos como num soco
-        let T = null;
-        if (c.thumb) { const ix = this._fingChains.find(x => /Index/.test(x.bs[0].name)), md = this._fingChains.find(x => /Middle/.test(x.bs[0].name)) || ix;
-          T = ix.bs[2].getWorldPosition(new THREE.Vector3()).lerp(md.bs[2].getWorldPosition(_fb), .5).addScaledVector(palm, knuW * .35); }
-        for (let j = 0; j < 3 && j + 1 < c.bs.length; j++) {
-          const axis = _fe.crossVectors(prev, palm).normalize();   // girar "prev" em volta disto (+) leva o dedo para a palma
-          const b = c.bs[j], P = b.getWorldPosition(_fb), cur = c.bs[j + 1].getWorldPosition(_fc).sub(P).normalize();
-          let want;
-          if (c.thumb && j === 0) want = _ff.copy(cur).lerp(_fd.copy(T).sub(P).normalize(), Math.min(1, k)).normalize();   // base do polegar vai até o alvo
-          else if (c.thumb) want = _ff.copy(prev).applyAxisAngle(_fe.crossVectors(prev, _fd.copy(T).sub(P)).lengthSq() > 1e-8 ? _fe.normalize() : axis, ang[j] * k * DEG);   // pontas dobram em volta dos dedos
-          else want = _ff.copy(prev).applyAxisAngle(axis, ang[j] * k * DEG);
-          _fq.setFromUnitVectors(cur, want);
-          b.parent.getWorldQuaternion(_fp); b.getWorldQuaternion(_fw);
-          const rec = this._fing.find(x => x.b === b); rec.base.copy(b.quaternion);
-          b.quaternion.copy(_fp.invert().multiply(_fq.multiply(_fw))); rec.set.copy(b.quaternion); rec.on = true;
-          b.updateWorldMatrix(false, true); prev = want.clone();
-        }
+    const fing = this[fingKey], chainsAll = this[chainsKey], knu = this[knuKey];
+    for (const f of fing) { if (f.on && f.b.quaternion.equals(f.set)) f.b.quaternion.copy(f.base); f.on = false; }   // volta à animação
+    if ((!weights && k <= 0) || !knu[0] || !knu[1]) { hand.updateMatrixWorld(true); return; }
+    // ponta do dedo: rigs de 3 falanges (AccuRIG) não têm o 4º osso; extrapola a última falange
+    const tipOf = (c, out) => {
+      const n = c.bs.length, last = c.bs[n - 1];
+      if (n >= 4) return last.getWorldPosition(out);
+      const prev = c.bs[n - 2].getWorldPosition(_fc);
+      last.getWorldPosition(out);
+      return out.add(_ff.copy(out).sub(prev));
+    };
+    // rig reaproveitado (Urban): dedos a ~1 m da mão não têm peso; fechar a mão é feito na malha (tools/urban/fix_hands.py)
+    hand.getWorldPosition(_fa);
+    if (fing.some(f => f.b.getWorldPosition(_fb).distanceTo(_fa) > .35)) { hand.updateMatrixWorld(true); return; }
+    hand.updateWorldMatrix(true, true);
+    const H = hand.getWorldPosition(_fa).clone(), across = knu[0].getWorldPosition(_fb).sub(knu[1].getWorldPosition(_fc)).normalize();
+    // lado da palma: normal da mão, virada para onde as pontas dos dedos já dobram na animação
+    const mid = chainsAll.find(c => /Middle/.test(c.bs[0].name)) || chainsAll.find(c => !c.thumb);
+    const along = mid.bs[0].getWorldPosition(_fd).sub(H).normalize(), palm = new THREE.Vector3().crossVectors(across, along).normalize();
+    // lado da palma: o polegar fica fora do plano dos dedos, do lado da palma — vale mesmo com os dedos retos
+    // (a soma das falanges fica ~0 quando a animação já está com a mão aberta e o sinal virava aleatório na esquerda)
+    let palmSide = 0; { const t = chainsAll.find(c => c.thumb); if (t) palmSide = t.bs[t.bs.length - 1].getWorldPosition(_fb).sub(H).dot(palm); }
+    if (Math.abs(palmSide) < 1e-4) for (const c of chainsAll) if (!c.thumb) { const t = tipOf(c, _fb), b0 = c.bs[0].getWorldPosition(_fc); palmSide += t.sub(b0).dot(palm); }
+    if (palmSide < 0) palm.negate(); palm.multiplyScalar(FIST.sign);
+    const knuW = knu[0].getWorldPosition(new THREE.Vector3()).distanceTo(knu[1].getWorldPosition(_fb));   // largura da mão
+    const chains = [...chainsAll].sort((a, b) => a.thumb - b.thumb);   // polegar por último: ele fecha por cima dos dedos já dobrados
+    for (const c of chains) {
+      // peso por dedo (Pose Lab): 0 deixa o dedo da animação, 1 fecha inteiro; sem peso, usa o k geral
+      const key = c.thumb ? 'thumb' : /Index/.test(c.bs[0].name) ? 'index' : /Middle/.test(c.bs[0].name) ? 'middle' : /Ring/.test(c.bs[0].name) ? 'ring' : 'pinky';
+      const kk = weights ? Math.max(0, Math.min(1, weights[key] ?? k)) : k;
+      if (kk <= .001) continue;
+      const ang = c.thumb ? FIST.thumb : FIST.finger;
+      let prev = c.bs[0].getWorldPosition(_fd).sub(H).normalize();
+      // polegar: mira o meio do indicador/médio já fechados (por fora, do lado da palma) — cruza na frente dos dedos como num soco
+      let T = null;
+      if (c.thumb) { const ix = chainsAll.find(x => /Index/.test(x.bs[0].name)), md = chainsAll.find(x => /Middle/.test(x.bs[0].name)) || ix;
+        T = tipOf(ix, _ft1).lerp(tipOf(md, _ft2), .5).addScaledVector(palm, knuW * .35); }
+      const joints = Math.min(3, c.bs.length);   // 4 falanges no Mixamo, 3 no AccuRIG: fecha todas as que existem
+      for (let j = 0; j < joints; j++) {
+        const axis = _fe.crossVectors(prev, palm).normalize();   // girar "prev" em volta disto (+) leva o dedo para a palma
+        const b = c.bs[j], P = b.getWorldPosition(_fb);
+        let cur;
+        if (j + 1 < c.bs.length) cur = c.bs[j + 1].getWorldPosition(_fc).sub(P).normalize();
+        else cur = _fcur.copy(P).sub(c.bs[j - 1].getWorldPosition(_fc)).normalize();   // última falange: usa o próprio eixo
+        let want;
+        if (c.thumb && j === 0) want = _ff.copy(cur).lerp(_fd.copy(T).sub(P).normalize(), Math.min(1, kk)).normalize();   // base do polegar vai até o alvo
+        else if (c.thumb) want = _ff.copy(prev).applyAxisAngle(_fe.crossVectors(prev, _fd.copy(T).sub(P)).lengthSq() > 1e-8 ? _fe.normalize() : axis, ang[j] * kk * DEG);   // pontas dobram em volta dos dedos
+        else want = _ff.copy(prev).applyAxisAngle(axis, ang[j] * kk * DEG);
+        _fq.setFromUnitVectors(cur, want);
+        b.parent.getWorldQuaternion(_fp); b.getWorldQuaternion(_pfw);
+        const rec = fing.find(x => x.b === b); rec.base.copy(b.quaternion);
+        b.quaternion.copy(_fp.invert().multiply(_fq.multiply(_pfw))); rec.set.copy(b.quaternion); rec.on = true;
+        b.updateWorldMatrix(false, true); prev = want.clone();
       }
     }
-    this.rh?.updateMatrixWorld(true);
+    hand.updateMatrixWorld(true);
+  }
+  /** Mira de pistola em 3ª pessoa: o pacote é "low ready" (mãos no queixo). Leva o punho direito
+   *  para a frente do ombro e o esquerdo junto (mesmo vetor entre as mãos), mantendo a orientação
+   *  original das duas — a arma continua apontando para frente e o apoio do clipe é preservado. */
+  pistolArmIK() {
+    const { ra, rf, rh, la, lf, lh, char } = this;
+    if (!ra || !rf || !rh || !la || !lf || !lh) return false;
+    ra.getWorldPosition(_prp); rh.getWorldQuaternion(_prq);
+    lh.getWorldPosition(_plp); lh.getWorldQuaternion(_plq);
+    char.getWorldQuaternion(_pcw);
+    _pkFW.set(0, 0, 1).applyQuaternion(_pcw);     // frente do personagem
+    _pup.set(0, 1, 0).applyQuaternion(_pcw);
+    _plfv.set(1, 0, 0).applyQuaternion(_pcw);     // esquerda do personagem (aproxima do centro)
+    _prt.copy(_prp).addScaledVector(_pkFW, .46).addScaledVector(_pup, .06).addScaledVector(_plfv, .02);
+    _ppole.set(0, -1, 0);
+    twoBoneIK(ra, rf, _prp, rf.getWorldPosition(_ib), rh.getWorldPosition(_ic), _prt);
+    elbowToward(ra, rf, rh, _ppole, 1);
+    rf.getWorldQuaternion(_hp); rh.quaternion.copy(_hp.invert().multiply(_prq)); rh.updateMatrixWorld(true);
+    // punho esquerdo acompanha o direito (apoio do clipe), um pouco abaixo e à frente:
+    // no ombro trocado a mão de apoio é a mais próxima da câmera e não pode esconder a arma
+    _pkLT.copy(_prt).add(_plp).sub(_prp).addScaledVector(_pup, -.05).addScaledVector(_pkFW, .02);
+    la.getWorldPosition(_prp); lf.getWorldPosition(_ib); lh.getWorldPosition(_ic);
+    twoBoneIK(la, lf, _prp, _ib, _ic, _pkLT);
+    elbowToward(la, lf, lh, _ppole, 1);
+    lf.getWorldQuaternion(_hp); lh.quaternion.copy(_hp.invert().multiply(_plq)); lh.updateMatrixWorld(true);
+    return true;
   }
   /** visible: mostra a arma; ads: { pos, quat, k } leva a arma para a frente da câmera (mira pela arma), k = 0..1. */
   update(visible = true, ads = null, dt = 1 / 60) {
     this.flash.update(dt);
     this.holder.visible = visible && !!this.cur; if (!this.cur || !this.rh || !visible) return;
     this.char.updateMatrixWorld(true);
-    { const G = this.live || gripFor(this.kind, this.id, this.scene); this._curl(G.curl || 0, G.wrist); }   // fechar a mão e girar o punho (Lab)
+    if (this.slung && this._slingPose()) return;   // a tiracolo: as mãos ficam com a animação (sem pegada/IK)
+    if (this.aimArm) this.pistolArmIK();
+    { const G = this.live || gripFor(this.kind, this.id, this.scene), FP = this.pose?.fingers;
+      // a pegada salva (grips.json) só tem posição/rotação; o curl padrão vem do modelo (pistola fecha a mão no cabo)
+      this._curl(FP?.R ? (FP.R.curl ?? 0) : (G.curl || WEAPON_MODELS[this.id]?.curl || 0), this.pose?.wrist || G.wrist, 'R', FP?.R || null);
+      if (!BLADE(this.id)) this._curl(FP?.L ? (FP.L.curl ?? 0) : (this.handAxis ? .85 : 1), null, 'L', FP?.L || null); }   // fecha as duas mãos e gira o punho (Lab)
     const palm = this._palm(_a);
     this.rh.getWorldQuaternion(_hq);
     if (BLADE(this.id) && this.ri && this.rp) {
@@ -346,7 +461,8 @@ export class HeldWeapon {
     else this.cur.quaternion.copy(_hq);
     // ajuste salvo no Lab de Armas para esta cena (troca de cena: desliza suave até o novo ajuste)
     this.baseQ.copy(this.cur.quaternion); this.basePos.copy(palm);
-    const g = this.live || gripFor(this.kind, this.id, this.scene);
+    const g0 = this.live || gripFor(this.kind, this.id, this.scene);
+    const g = this.pose?.gun ? { ...g0, p: this.pose.gun.p || g0.p, r: this.pose.gun.r || g0.r } : g0;
     _gp.fromArray(g.p); _gq.setFromEuler(_ge.set(g.r[0] * DEG, g.r[1] * DEG, g.r[2] * DEG));
     if (this.snap) { this.offP.copy(_gp); this.offQ.copy(_gq); this.snap = false; }
     else { const k = 1 - Math.exp(-dt * 14); this.offP.lerp(_gp, k); this.offQ.slerp(_gq, k); }
@@ -372,7 +488,7 @@ export class HeldWeapon {
   leftHandFree(F, pole = null, capture = true) {
     if (!F || !this.la || !this.lf || !this.lh) return false;
     this.char.updateMatrixWorld(true);
-    const t = this.char.localToWorld(_lt.set(F.s || 0, F.h ?? 135, F.f ?? 35));   // modelo Mixamo: +z frente, +x lado esquerdo (cm)
+    const t = this.char.localToWorld(_plt.set(F.s || 0, F.h ?? 135, F.f ?? 35));   // modelo Mixamo: +z frente, +x lado esquerdo (cm)
     const a = this.la.getWorldPosition(_ia), b = this.lf.getWorldPosition(_ib), c = this.lh.getWorldPosition(_ic);
     twoBoneIK(this.la, this.lf, a, b, c, t);
     if (pole) elbowToward(this.la, this.lf, this.lh, pole, 1);
@@ -384,29 +500,76 @@ export class HeldWeapon {
     this.lf.getWorldQuaternion(_hp); this.lh.quaternion.copy(_hp.invert().multiply(_hq1)); this.lh.updateMatrixWorld(true);
     return true;
   }
+  /**
+   * Clavícula (ombro) acompanha a mão esquerda: gira o osso LeftShoulder na direção do alvo, no plano horizontal,
+   * até 22° (× peso do IK). Sem isso, quando a mão vai para o guarda-mão o braço estica até o limite e o
+   * deltoide fica "puxado"/achatado. O mixer devolve a pose da animação a cada quadro, então é sempre a partir dela.
+   */
+  _clavicleIK(t) {
+    const sh = this.la?.parent;
+    if (!sh?.isBone || this.ikW < .02) return;
+    this.char.getWorldQuaternion(_clw); _clup.set(0, 1, 0).applyQuaternion(_clw);
+    sh.getWorldPosition(_clp);
+    _clv.copy(t).sub(_clp); _clv.addScaledVector(_clup, -_clv.dot(_clup));   // alvo no plano horizontal
+    this.la.getWorldPosition(_cla); _clu.copy(_cla).sub(_clp); _clu.addScaledVector(_clup, -_clu.dot(_clup));
+    if (_clv.lengthSq() < 1e-6 || _clu.lengthSq() < 1e-6) return;
+    _clv.normalize(); _clu.normalize();
+    let ang = Math.atan2(_clc.crossVectors(_clu, _clv).dot(_clup), _clu.dot(_clv));
+    const max = .384 * this.ikW;   // 22°
+    ang = ang > max ? max : ang < -max ? -max : ang;
+    if (Math.abs(ang) < 1e-4) return;
+    _clq.setFromAxisAngle(_clup, ang);
+    sh.getWorldQuaternion(_clw2); sh.parent.getWorldQuaternion(_clpq);
+    sh.quaternion.copy(_clpq.invert().multiply(_clq).multiply(_clw2));
+    sh.updateMatrixWorld(true);
+  }
   /** capture: pode tirar a referência do giro da mão agora? (só com a arma parada na pose — não no meio da troca/subida da arma) */
   leftHandIK(on, dt, pole = null, capture = true) {
+    if (on && WEAPON_MODELS[this.id]?.ik === false) on = false;   // arma com as duas mãos já na animação (pack de rifle): não puxar
     this.ikW += ((on && this.cur && !BLADE(this.id) ? 1 : 0) - this.ikW) * Math.min(1, dt * 12);
     if (this.ikW < .01 || !this.la || !this.lf || !this.cur) return;
-    const lh = this.liveLH || leftHandOf(this.kind, this.id, this.scene);
+    const lh = this.liveLH || this.pose?.lh || leftHandOf(this.kind, this.id, this.scene);
+    const twist = this.pose?.lhTwist != null ? this.pose.lhTwist * DEG : this.lhTwist;
     const t = _t.set(lh.s || 0, -lh.d, lh.f);
     this.cur.updateMatrixWorld(); this.cur.localToWorld(t);
     this.char.updateMatrixWorld(true);
+    this._clavicleIK(t);   // o ombro acompanha o braço (evita deltoide esticado e braço reto demais)
     const a = this.la.getWorldPosition(_ia), b = this.lf.getWorldPosition(_ib), c = this.lh.getWorldPosition(_ic);
     t.lerp(c, 1 - this.ikW);
     twoBoneIK(this.la, this.lf, a, b, c, t);
-    if (pole) elbowToward(this.la, this.lf, this.lh, pole, this.ikW);
-    // giro da mão esquerda (graus, no quadro da arma, por cima da pose da animação): ex.: AUG — a mão fecha na empunhadura vertical
-    // giro ABSOLUTO (não soma em cima do quadro anterior): mão = arma · giro · pose de referência da mão na arma
-    // (a referência é tirada uma vez, da pose da animação, antes de qualquer giro) — assim a mão nunca fica girando sem parar
-    if (lh.rx || lh.ry || lh.rz) {
-      this.lf.updateMatrixWorld(true); this.lh.getWorldQuaternion(_hq0); this.cur.getWorldQuaternion(_hw);
-      this._lhRef ??= {}; const key = this.id;   // UMA referência por arma (antes era por cena: ao atirar/recarregar a mão trocava de pegada)
-      // a referência só é tirada com a mão JÁ presa na arma (IK inteiro): no jogo o IK entra aos poucos (troca de arma, início),
-      // e uma referência tirada no meio do caminho deixava a mão torta, diferente do Lab
-      if (!this._lhRef[key]) { if (this.ikW < .98 || !capture) return; this._lhRef[key] = _hw.clone().invert().multiply(_hq0); }   // mão vista pela arma, sem giro
-      _hr.setFromEuler(_he.set((lh.rx || 0) * DEG, (lh.ry || 0) * DEG, (lh.rz || 0) * DEG, 'XYZ'));
-      _hq1.copy(_hw).multiply(_hr).multiply(this._lhRef[key]);                    // alvo fixo para este giro
+    // cotovelo: direção no espaço do personagem salva no Pose Lab (x direita, y cima, z frente)
+    let poleW = pole;
+    const lp = this.pose?.lhPole;
+    if (lp && (lp[0] || lp[1] || lp[2])) {
+      this.char.getWorldQuaternion(_pw);
+      poleW = _pv.set(lp[0], lp[1], lp[2]).applyQuaternion(_pw);
+    }
+    if (poleW) elbowToward(this.la, this.lf, this.lh, poleW, this.ikW);
+    // pistola: as duas mãos seguram o mesmo cabo, então o apoio usa a orientação da mão direita
+    // (o lhRel do fuzil, medido no guarda-mão, deixava a palma virada para cima)
+    if (WEAPON_MODELS[this.id]?.lhSame) {
+      this.rh.getWorldQuaternion(_hq1);
+      this.lf.updateMatrixWorld(true); this.lh.getWorldQuaternion(_hq0);
+      _hq0.slerp(_hq1, this.ikW);
+      this.lf.getWorldQuaternion(_hp); this.lh.quaternion.copy(_hp.invert().multiply(_hq0)); this.lh.updateMatrixWorld(true);
+    }
+    // pegada FIXA: a mão esquerda mantém a mesma orientação em relação à mão direita em TODAS as cenas.
+    // (antes ela seguia o punho da animação: em corrida/virada ficava de barriga para cima, fechando a mão no ar)
+    else if (this.lhRel) {
+      this.rh.getWorldQuaternion(_hw);
+      _hq1.copy(_hw).multiply(this.lhRel);
+      if (twist) {   // rola o punho em volta do cano (a pegada fica igual em todas as cenas)
+        this.cur.getWorldQuaternion(_hq2);
+        _hr.setFromAxisAngle(_zAxis, twist);
+        _hq0.copy(_hq2).invert();
+        _hq2.multiply(_hr).multiply(_hq0);   // giro no quadro da arma
+        _hq1.premultiply(_hq2);
+      }
+      if (lh.rx || lh.ry || lh.rz) {   // giro extra por arma (ex.: AUG, empunhadura vertical)
+        _hr.setFromEuler(_he.set((lh.rx || 0) * DEG, (lh.ry || 0) * DEG, (lh.rz || 0) * DEG, 'XYZ'));
+        _hq1.multiply(_hr);
+      }
+      this.lf.updateMatrixWorld(true); this.lh.getWorldQuaternion(_hq0);
       _hq0.slerp(_hq1, this.ikW);
       this.lf.getWorldQuaternion(_hp); this.lh.quaternion.copy(_hp.invert().multiply(_hq0)); this.lh.updateMatrixWorld(true);
     }
@@ -415,7 +578,7 @@ export class HeldWeapon {
 }
 
 const DEG = Math.PI / 180, _gp = new THREE.Vector3(), _gq = new THREE.Quaternion(), _ge = new THREE.Euler();
-const _hq0 = new THREE.Quaternion(), _hq1 = new THREE.Quaternion(), _hw = new THREE.Quaternion(), _hr = new THREE.Quaternion(), _hd = new THREE.Quaternion(), _hp = new THREE.Quaternion(), _he = new THREE.Euler();
+const _hq0 = new THREE.Quaternion(), _hq1 = new THREE.Quaternion(), _hq2 = new THREE.Quaternion(), _hw = new THREE.Quaternion(), _hr = new THREE.Quaternion(), _hd = new THREE.Quaternion(), _hp = new THREE.Quaternion(), _he = new THREE.Euler(), _zAxis = new THREE.Vector3(0, 0, 1);
 /** Mão esquerda padrão de uma arma (quando nada foi salvo no Lab). rx/ry/rz = giro da mão (graus), ex.: empunhadura vertical. */
 /**
  * Mão esquerda a usar: a salva no Lab; senão, para arma com "base" (AUG ← VX), a POSIÇÃO da mão da VX (o braço fica igual)
@@ -435,6 +598,9 @@ export function leftHandOf(kind, id, scene) {
 }
 export const defaultLeftHand = id => { const c = WEAPON_MODELS[id] || {}, r = c.hand2Rot || [0, 0, 0]; return { f: c.hand2 ?? .25, d: c.hand2Down ?? .015, s: c.hand2Side ?? 0, rx: r[0], ry: r[1], rz: r[2] }; };
 const _t = new THREE.Vector3(), _ia = new THREE.Vector3(), _ib = new THREE.Vector3(), _ic = new THREE.Vector3();
+const _pw = new THREE.Quaternion(), _pv = new THREE.Vector3();
+const _clp = new THREE.Vector3(), _clv = new THREE.Vector3(), _cla = new THREE.Vector3(), _clu = new THREE.Vector3(), _clc = new THREE.Vector3(), _clup = new THREE.Vector3();
+const _clq = new THREE.Quaternion(), _clw = new THREE.Quaternion(), _clw2 = new THREE.Quaternion(), _clpq = new THREE.Quaternion();
 const _w1 = new THREE.Vector3(), _w2 = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _ax0 = new THREE.Vector3(), _ax1 = new THREE.Vector3();
 const _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _wq = new THREE.Quaternion(), _pq = new THREE.Quaternion();
 const acos = x => Math.acos(Math.max(-1, Math.min(1, x)));

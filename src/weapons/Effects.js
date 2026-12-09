@@ -8,6 +8,7 @@ const TAGS = {
   dirt:     { spark: 0x8a6a48, decal: 0x1a120a, n: 7, speed: [.8, 2.4], life: [.3, .6] }   // chão de terra (mapa FAVELA)
 };
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _shR = new THREE.Vector3(), _shU = new THREE.Vector3(), _shF = new THREE.Vector3();
 
 /** Efeitos de tiro: faíscas, marcas de bala e rastros. Tudo em pool (sem alocar por tiro). */
 export class Effects {
@@ -40,7 +41,32 @@ export class Effects {
       const m = new THREE.Mesh(this.tracerGeo, mat); m.visible = false; m.userData = { life: 0, max: 1 }; this.group.add(m); return m;
     });
     this.ti = 0;
+    // cápsulas (latão): pulam do ejector, caem no chão e somem — só visual
+    const sg = own(new THREE.CylinderGeometry(.009, .009, .03, 6), this.geos);
+    const sm = own(new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: .9, roughness: .3 }), this.mats);
+    this.shells = Array.from({ length: 20 }, () => {
+      const m = new THREE.Mesh(sg, sm); m.visible = false;
+      m.userData = { v: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, max: 1 };
+      this.group.add(m); return m;
+    });
+    this.shi = 0;
     this.dbg = null;   // linhas de depuração do tiro (só com ?debugShots=1)
+  }
+
+  /** Cápsula saindo do ejector. pos/quat = arma no mundo; s = tamanho (pistola .7, escopeta 1.2). */
+  eject(pos, quat, s = 1) {
+    const sh = this.shells[this.shi++ % this.shells.length], u = sh.userData;
+    sh.position.copy(pos);
+    _shR.set(-1, 0, 0).applyQuaternion(quat);   // +x local = esquerda da arma: ejeta pela direita
+    _shU.set(0, 1, 0).applyQuaternion(quat);
+    _shF.set(0, 0, 1).applyQuaternion(quat);
+    u.v.copy(_shR).multiplyScalar((1.5 + Math.random() * .9) * s)
+      .addScaledVector(_shU, (1.0 + Math.random() * .8) * s)
+      .addScaledVector(_shF, (.2 + Math.random() * .5) * s);
+    u.spin.set((Math.random() - .5) * 26, (Math.random() - .5) * 26, (Math.random() - .5) * 26);
+    u.max = u.life = 1.1 + Math.random() * .5;
+    sh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    sh.scale.setScalar(s); sh.visible = true;
   }
 
   /** p, n: {x,y,z}; tag: concrete|metal|wood|flesh; d: direção do tiro (usada se n for nulo). */
@@ -103,6 +129,18 @@ export class Effects {
     for (const t of this.tracers) {
       if (!t.visible) continue;
       const u = t.userData; u.life -= dt; if (u.life <= 0) t.visible = false; else t.material.opacity = .8 * Math.min(1, u.life / u.max * 1.6);
+    }
+    for (const sh of this.shells) {
+      if (!sh.visible) continue;
+      const u = sh.userData; u.life -= dt;
+      if (u.life <= 0) { sh.visible = false; continue; }
+      u.v.y -= 9.8 * dt; sh.position.addScaledVector(u.v, dt);
+      if (sh.position.y < .02) {   // chão: quica e para
+        sh.position.y = .02; u.v.y = -u.v.y * .32; u.v.x *= .55; u.v.z *= .55;
+        u.spin.multiplyScalar(.5);
+        if (Math.abs(u.v.y) < .25) { u.v.set(0, 0, 0); u.spin.set(0, 0, 0); }
+      }
+      sh.rotation.x += u.spin.x * dt; sh.rotation.y += u.spin.y * dt; sh.rotation.z += u.spin.z * dt;
     }
     if (this.dbg && this.dbg.life > 0 && (this.dbg.life -= dt) <= 0) for (const k of ['aim', 'fin', 'muz', 'blk']) this.dbg[k].visible = false;
   }

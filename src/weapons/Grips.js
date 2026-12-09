@@ -29,12 +29,12 @@ export const SCENES = {
     { id: 'crouch_reload', label: 'Agachado recarregando', clip: 'crouch_idle', over: 'crouch_reload' }
   ],
   knife: [
-    { id: 'all', label: 'Geral (todas as cenas)', clip: 'knife_idle' },
-    { id: 'knife_idle', label: 'Faca parado', clip: 'knife_idle' },
-    { id: 'knife_run', label: 'Faca correndo', clip: 'knife_f' },
-    { id: 'knife_hit', label: 'Golpe de faca', clip: 'knife_idle', over: 'knife_hit' },
-    { id: 'jump', label: 'Pulando', clip: 'knife_jump' },
-    { id: 'vault', label: 'Salto por cima (Big Jump)', clip: 'knife_vault' }
+    { id: 'all', label: 'Geral (todas as cenas)', clip: 'idle' },
+    { id: 'knife_idle', label: 'Faca parado (locomoção normal)', clip: 'idle' },
+    { id: 'knife_run', label: 'Faca correndo (locomoção normal)', clip: 'run_f' },
+    { id: 'knife_hit', label: 'Faca (golpe sem animação própria)', clip: 'idle' },
+    { id: 'jump', label: 'Pulando', clip: 'jump' },
+    { id: 'vault', label: 'Salto por cima (animação de pulo)', clip: 'jump' }
   ],
   // 1ª pessoa: só 4 situações (pulo, salto por cima, agachar e andar de lado bagunçariam a arma na tela)
   fpGun: [
@@ -67,8 +67,12 @@ export function sceneOf(base, over) {
   if (over) return over;   // fire, crouch_fire, reload, crouch_reload, knife_hit
   if (!base) return 'idle';
   if (base === 'idle') return 'idle';
+  if (base === 'fire') return 'fire';
+  if (base === 'crouch_fire') return 'crouch_fire';
+  if (base === 'death' || base === 'crouch_death' || base === 'jump') return 'idle';
   if (base.startsWith('walk_')) return 'walk';
   if (base.startsWith('run_')) return 'run';
+  if (base.startsWith('sprint_')) return 'run';   // sprint usa a mesma pegada de corrida (o pack novo tem 8 direções de sprint)
   if (base === 'knife_vault') return 'vault';
   if (base.startsWith('pistol_')) {   // pistola: mesmas cenas das outras armas
     const b = base.slice(7);
@@ -152,7 +156,11 @@ export function fpSceneCam(kind, wid, scene) {
 export const PRESETS_URL = 'assets/config/presets_claude.json';
 
 const ZERO = { p: [0, 0, 0], r: [0, 0, 0] };
-function weaponOf(kind, w) { return DATA.chars?.[kind]?.[w]; }
+// militares, Thug 2 e Urban usam o esqueleto Mixamo do bot: a pegada do bot encaixa melhor que a da Izzy
+const fallbackKind = k => (k === 'military' || k === 'thug2' || k === 'urban') ? 'bot' : 'izzy';
+function weaponOf(kind, w) {
+  return DATA.chars?.[kind]?.[w] || (kind !== 'izzy' ? DATA.chars?.[fallbackKind(kind)]?.[w] : null);
+}
 /** Ajuste a usar para personagem/arma/cena (nunca nulo). */
 export function gripFor(kind, w, scene) {
   let e = weaponOf(kind, w);

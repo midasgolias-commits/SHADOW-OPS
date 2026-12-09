@@ -6,8 +6,7 @@ import { WEAPONS } from '../weapons/Weapons.js';
  * As armas são escolhidas dentro da partida; no menu (Customizar) só se troca o personagem.
  */
 export const SKINS = [
-  { id: 'izzy', name: 'IZZY', desc: 'Operadora de assalto. Sua personagem.', role: 'Assalto', rarity: 'lendario' },
-  { id: 'bot', name: 'AGENTE MASCARADO', desc: 'O uniforme dos bots.', role: 'Infiltração', rarity: 'raro' }
+  { id: 'izzy', name: 'OPERADOR', desc: 'Novo operador 3D (Mixamo): modelo, texturas e animações totalmente novos.', role: 'Assalto', rarity: 'lendario' }
 ];
 export const SLOTS = [
   { k: 'primary', label: 'Principal', key: 1, ids: ['rifle', 'ak', 'm4a1s', 'aug', 'smg', 'smg2', 'sniper', 'sniper2', 'shotgun'] },

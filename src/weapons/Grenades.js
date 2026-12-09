@@ -35,7 +35,8 @@ export const NADE = {
   fx: 1,                // intensidade dos efeitos (luz, fogo, fumaça, faíscas, tremor)
   previewTime: 3,       // s: limite da prévia sem bater em nada
   previewDots: 34,      // pontos do arco
-  handBack: .45         // s: tempo da animação de arremesso
+  release: .47,         // s: quando a mão solta a granada (braço estendido no clipe throw)
+  handBack: .9          // s: fim do follow-through (clipe 49–76); só então volta à arma
 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -108,7 +109,7 @@ function fxTextures() {
   const radial = stops => mk((g, n) => { const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); stops.forEach(([o, c]) => r.addColorStop(o, c)); g.fillStyle = r; g.fillRect(0, 0, n, n); });
   TEX = {
     fire: radial([[0, 'rgba(255,250,220,1)'], [.25, 'rgba(255,190,80,.95)'], [.55, 'rgba(255,90,20,.55)'], [1, 'rgba(120,20,0,0)']]),
-    smoke: mk((g, n) => { for (let i = 0; i < 14; i++) { const x = n * (.3 + Math.random() * .4), y = n * (.3 + Math.random() * .4), r = n * (.18 + Math.random() * .18), rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(70,68,64,.35)'); rg.addColorStop(1, 'rgba(70,68,64,0)'); g.fillStyle = rg; g.fillRect(0, 0, n, n); } }),
+    smoke: mk((g, n) => { g.filter = 'blur(2px)'; for (let i = 0; i < 22; i++) { const x = n * (.28 + Math.random() * .44), y = n * (.28 + Math.random() * .44), r = n * (.16 + Math.random() * .2), rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(150,145,136,.22)'); rg.addColorStop(.55, 'rgba(138,133,124,.12)'); rg.addColorStop(1, 'rgba(130,126,118,0)'); g.fillStyle = rg; g.fillRect(0, 0, n, n); } g.filter = 'none'; }),
     spark: radial([[0, 'rgba(255,255,230,1)'], [.3, 'rgba(255,200,90,.9)'], [1, 'rgba(255,120,30,0)']]),
     dot: radial([[0, 'rgba(255,225,140,1)'], [.45, 'rgba(255,190,70,.9)'], [1, 'rgba(255,160,40,0)']]),
     scorch: radial([[0, 'rgba(8,6,5,.85)'], [.55, 'rgba(15,12,10,.55)'], [1, 'rgba(20,16,12,0)']])
@@ -121,11 +122,11 @@ export class GrenadeSystem {
   /** game: o Game (player, camera, world, scene, audio, weapons, bots, range, online). template: modelo da granada (Assets). */
   constructor(game, template, { infinite = false } = {}) {
     this.game = game; this.template = template; this.infinite = infinite;
-    this.count = NADE.count; this.equipped = false; this.cooking = false; this.throwT = -1; this.prev = null;
+    this.count = NADE.count; this.equipped = false; this.cooking = false; this.throwT = -1; this.launched = false; this.prev = null;
     this.live = []; this.fx = []; this.shakeT = 0; this.shakeA = 0; this.areaTargets = [];
     const sc = game.scene;
     // modelo na mão (3ª pessoa) e na frente da câmera (1ª pessoa): uma cópia cada, reaproveitada
-    this.hand = template.clone(true); this.hand.visible = false; sc.add(this.hand);
+    this.hand = template.clone(true); this.hand.visible = false; this.hand.scale.setScalar(1.55); sc.add(this.hand);
     this.view = template.clone(true); this.view.visible = false; sc.add(this.view);
     // prévia do arco: pontos + marcador do impacto
     const T = fxTextures();
@@ -156,27 +157,34 @@ export class GrenadeSystem {
   addAreaTarget(fn) { this.areaTargets.push(fn); }
 
   get left() { return this.infinite ? Infinity : this.count; }
-  equip() { if (this.left <= 0 || this.equipped) return false; this.equipped = true; this.cooking = false; this.throwT = -1; this.game.weapons.scoped = false; this.game.weapons.fireDown = false; this.game.audio.play('ui'); return true; }
-  unequip() { this.equipped = false; this.cooking = false; this.throwT = -1; this._hidePreview(); }
+  equip() { if (this.left <= 0 || this.equipped) return false; this.equipped = true; this.cooking = false; this.throwT = -1; this.launched = false; this.game.weapons.scoped = false; this.game.weapons.fireDown = false; this.game.audio.play('ui'); return true; }
+  unequip() { this.equipped = false; this.cooking = false; this.throwT = -1; this.launched = false; this._hidePreview(); }
   refill() { this.count = NADE.count; }
   /** morreu / saiu: sem estado pendurado */
   reset() { this.unequip(); this.hand.visible = this.view.visible = false; }
 
+  /** Soltou o botão: começa o arremesso. A granada sai da mão em NADE.release, junto com o braço. */
   throw() {
-    if (!this.equipped || this.left <= 0) return;
-    const L = launchParams(this.game);
+    if (!this.equipped || this.left <= 0 || this.throwT >= 0) return;
+    this.throwT = 0; this.launched = false; this._hidePreview();
+    this.game.anim?.throwNade();
+  }
+  /** No instante da soltura: cria a granada no mundo com a mira atual. */
+  _launch() {
+    const g = this.game, L = launchParams(g);
     this.spawn(L.p, L.v, NADE.fuse, true);
     if (!this.infinite) this.count--;
-    this.throwT = 0; this._hidePreview();
-    this.game.anim?.hit();   // 3ª pessoa: braço do personagem faz o movimento de arremesso
-    this.game.online?.net.sendGame({ t: 'ev', e: 'nade', p: L.p.toArray().map(n => +n.toFixed(3)), v: L.v.toArray().map(n => +n.toFixed(3)), f: NADE.fuse });
+    g.online?.net.sendGame({ t: 'ev', e: 'nade', p: L.p.toArray().map(n => +n.toFixed(3)), v: L.v.toArray().map(n => +n.toFixed(3)), f: NADE.fuse });
   }
 
   /** Granada no mundo. mine = minha (aplica dano); de um amigo online = só visual (o dano vem de quem jogou). */
   spawn(p, v, fuse, mine) {
-    const o = this.template.clone(true); o.position.copy(p); this.game.scene.add(o);
+    // 2,0× (≈13 cm): a M67 real tem 6,4 cm e virava um ponto ilegível a 15 m.
+    // 2,5x (~16 cm): a M67 de 6,4 cm virava um ponto de 8 px a 6 m na 3ª
+    // pessoa; 16 cm ainda lê como granada e o rastro entrega o resto (J-07).
+    const o = this.template.clone(true); o.position.copy(p); o.scale.setScalar(2.5); this.game.scene.add(o);
     const ax = new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize();
-    this.live.push({ s: { p: p.clone(), v: v.clone(), w: ax.multiplyScalar(14), sleep: false, rest: 0, ground: false }, o, t: fuse, mine, acc: 0, exploded: false });
+    this.live.push({ s: { p: p.clone(), v: v.clone(), w: ax.multiplyScalar(14), sleep: false, rest: 0, ground: false }, o, t: fuse, mine, acc: 0, exploded: false, tr: 0 });
   }
   spawnRemote(m) { if (Array.isArray(m.p) && Array.isArray(m.v)) this.spawn(new THREE.Vector3(...m.p), new THREE.Vector3(...m.v), +m.f || NADE.fuse, false); }
 
@@ -191,6 +199,13 @@ export class GrenadeSystem {
         if (imp && imp.speed > 1.2) this._sound(imp.point, 'land', Math.min(.5, imp.speed * .06));
       }
       n.o.position.copy(n.s.p);
+      // rastro de fumaça: dá para acompanhar a granada no ar (antes era um ponto branco)
+      if (!n.exploded && n.s.v.lengthSq() > .3) {
+        n.tr += dt;
+        // rastro contínuo: 18 puffs/s, não 9. Em 1600×900 a granada precisa
+        // de uma linha de fumaça para o olho achar o ponto de 6 px.
+        if (n.tr > .055 && this.fx.length < 120) { n.tr = 0; this._trail(n.s.p); }
+      }
       const wl = n.s.w.length(); if (wl > 1e-3) { _q.setFromAxisAngle(_w.copy(n.s.w).divideScalar(wl), wl * dt); n.o.quaternion.premultiply(_q); }
       if ((n.t -= dt) <= 0 && !n.exploded) this._explode(n);
     }
@@ -198,8 +213,16 @@ export class GrenadeSystem {
     this._updateFx(dt);
     // na mão
     const pl = g.player, fp = !!pl?.firstPerson;
-    if (this.throwT >= 0) { this.throwT += dt; if (this.throwT >= NADE.handBack) { this.throwT = -1; this.unequip(); if (this.left > 0 && this.infinite) this.equip(); } }
-    const holding = this.equipped && this.throwT < 0 && !pl?.dead;
+    if (this.throwT >= 0) {
+      this.throwT += dt;
+      if (!this.launched && this.throwT >= NADE.release) {   // soltura: a granada deixa a mão
+        if (!pl?.dead) this._launch();
+        this.launched = true;
+      }
+      if (this.throwT >= NADE.handBack) { this.throwT = -1; this.launched = false; this.unequip(); if (this.left > 0 && this.infinite) this.equip(); }
+    }
+    // durante o arremesso a granada continua na mão até a soltura
+    const holding = this.equipped && !pl?.dead && (this.throwT < 0 || !this.launched);
     this._handPose(holding && !fp, dt);
     this._viewPose(holding && fp, dt);
     // prévia (só preparando)
@@ -214,7 +237,7 @@ export class GrenadeSystem {
     if (!this._bone) { h.visible = false; return; }
     this._bone.updateWorldMatrix(true, false);
     this._bone.getWorldPosition(h.position); this._bone.getWorldQuaternion(h.quaternion);
-    h.position.add(_v.set(0, .06, .03).applyQuaternion(h.quaternion));
+    h.position.add(_v.set(0, .10, .04).applyQuaternion(h.quaternion));
   }
   /** 1ª pessoa: granada embaixo à direita da tela; ao preparar ela recua (braço armando o arremesso) */
   _viewPose(on, dt) {
@@ -248,7 +271,7 @@ export class GrenadeSystem {
     this._sound(c, 'explosion', 1.3);
     this._spawnFx(c);
     const d = Math.hypot(c.x - g.camera.position.x, c.y - g.camera.position.y, c.z - g.camera.position.z);
-    this.shakeA = Math.max(this.shakeA, NADE.fx * Math.max(0, 1 - d / 22) * .09); this.shakeT = .55;
+    this.shakeA = Math.max(this.shakeA, NADE.fx * Math.max(0, 1 - d / 26) * .18); this.shakeT = .8;
     this.lastBlast = { at: c.clone(), hits: [] };
     if (!n.mine) return;   // granada de amigo: o dano é calculado na tela de quem jogou
     const done = new Set();   // cada alvo leva dano uma vez por explosão
@@ -271,35 +294,144 @@ export class GrenadeSystem {
   }
   _spawnFx(c) {
     const T = fxTextures(), sc = this.game.scene, k = NADE.fx, list = [];
-    const light = new THREE.PointLight(0xffa850, 60 * k, 16, 2); light.position.copy(c).y += .4; sc.add(light);
-    list.push({ o: light, life: .45, upd: (e, t) => { light.intensity = 60 * k * Math.pow(1 - t, 2); } });
-    const sprite = (tex, blend, color = 0xffffff) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: blend, color })); sc.add(s); return s; };
-    for (let i = 0; i < 7; i++) {   // bola de fogo
-      const s = sprite(T.fire, THREE.AdditiveBlending), off = new THREE.Vector3((Math.random() - .5) * .9, Math.random() * .7 + .2, (Math.random() - .5) * .9), size = (1.6 + Math.random() * 1.6) * k;
-      s.position.copy(c).add(off.clone().multiplyScalar(.3));
-      list.push({ o: s, life: .35 + Math.random() * .3, upd: (e, t) => { s.position.addScaledVector(off, e * 1.2); s.scale.setScalar(size * (.3 + t * .9)); s.material.opacity = 1 - t; } });
+    const add = (o, life, upd) => list.push({ o, life, upd });
+    // luz quente forte e curta (o ACES comia a luz antiga de 60)
+    const light = new THREE.PointLight(0xffb15a, 260 * k, 26, 2); light.position.copy(c).y += .6; sc.add(light);
+    add(light, .7, (e, t) => { light.intensity = 260 * k * Math.pow(1 - t, 2); });
+    // fogo: camadas de sprites (sem esferas sólidas — as esferas aditivas
+    // viravam uma bolha translúcida com anéis de cor). toneMapped=false para
+    // o ACES não apagar o laranja.
+    const sprite = (tex, color = 0xffffff, blend = THREE.AdditiveBlending, tone = true) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending: blend, toneMapped: tone, fog: false }));
+      sc.add(s); return s;
+    };
+    // clarão central curto
+    for (let i = 0; i < 3; i++) {
+      const s = sprite(T.fire, 0xfff2c0, THREE.AdditiveBlending, false);
+      const size = (2.8 + Math.random() * 1.2) * k;
+      s.position.copy(c); s.position.y += .8; s.scale.setScalar(size * .5); s.material.opacity = .9;
+      add(s, .24 + Math.random() * .1, (e, t) => { s.scale.setScalar(size * (.5 + t * 1.0)); s.material.opacity = Math.pow(1 - t, 1.2) * .9; });
     }
-    for (let i = 0; i < 12; i++) {   // fumaça
-      const s = sprite(T.smoke, THREE.NormalBlending, 0x8a857c), vel = new THREE.Vector3((Math.random() - .5) * 1.4, .5 + Math.random() * .8, (Math.random() - .5) * 1.4), size = 1.6 + Math.random() * 1.8, delay = Math.random() * .15;
-      s.position.copy(c).y += .3; s.material.opacity = 0; s.material.rotation = Math.random() * 6.3;
-      list.push({ o: s, life: 3 + Math.random() * 1.5, upd: (e, t) => { s.position.addScaledVector(vel, e); vel.multiplyScalar(Math.exp(-e * .9)); s.scale.setScalar(size * (.5 + t * 1.6)); s.material.opacity = (t < delay ? 0 : Math.min(1, (t - delay) * 6)) * (1 - t) * .75; } });
+    // labaredas: bolhas de fogo em volta do núcleo, subindo e abrindo
+    for (let i = 0; i < 18; i++) {
+      const s = sprite(T.fire, i % 3 === 0 ? 0xffd27a : 0xffffff, THREE.AdditiveBlending, false);
+      const ang = Math.random() * 6.28, rad = Math.random() * 1.0;
+      const off = new THREE.Vector3(Math.cos(ang) * rad, .3 + Math.random() * 1.4, Math.sin(ang) * rad);
+      const size = (2.2 + Math.random() * 2.2) * k;
+      s.position.copy(c).addScaledVector(off, .35); s.scale.setScalar(size * .5); s.material.opacity = .92;
+      add(s, .45 + Math.random() * .4, (e, t) => {
+        s.position.addScaledVector(off, e * 1.3); s.scale.setScalar(size * (.5 + t * .8));
+        s.material.opacity = Math.pow(1 - t, 1.3) * .92;
+      });
+    }
+    // fumaça: nuvem baixa, CINZA-MÉDIA e densa (não a névoa clara da H nem a
+    // bola preta da G), sobe depois do fogo e fica legível por 2,5–4 s
+    const wind = new THREE.Vector3(.75, 0, .30);
+    for (let i = 0; i < 24; i++) {
+      const s = sprite(T.smoke, [0xaaa69d, 0x9c988f, 0xb6b2a8, 0x8d8880][i % 4], THREE.NormalBlending);
+      const vel = new THREE.Vector3((Math.random() - .5) * 1.0, .42 + Math.random() * .75, (Math.random() - .5) * 1.0).add(wind);
+      const size = (1.7 + Math.random() * 1.3) * k;
+      s.position.copy(c); s.position.x += (Math.random() - .5) * 1.9; s.position.z += (Math.random() - .5) * 1.9; s.position.y += .25 + Math.random() * .55;
+      s.material.rotation = Math.random() * 6.3; s.material.opacity = 0;
+      add(s, 3.6 + Math.random() * 1.4, (e, t) => {
+        s.position.addScaledVector(vel, e); vel.multiplyScalar(Math.exp(-e * .55));
+        s.scale.setScalar(size * (.62 + Math.sqrt(t) * 1.5));
+        // sobe rápido, segura ~2 s e só então dissolve
+        const inK = Math.min(1, Math.max(0, t - .03) * 12);
+        s.material.opacity = inK * .58 * Math.pow(1 - t, .72);
+      });
+    }
+    // camada de poeira baixa e larga: dá volume no chão e dura mais que o
+    // núcleo, para a explosão não "desaparecer" em 1 s
+    for (let i = 0; i < 10; i++) {
+      const s = sprite(T.smoke, 0x9c978e, THREE.NormalBlending);
+      const a = Math.random() * 6.283, rr = .8 + Math.random() * 1.6;
+      const vel = new THREE.Vector3(Math.cos(a) * (.5 + Math.random() * .6), .06, Math.sin(a) * (.5 + Math.random() * .6)).add(wind);
+      const size = (2.2 + Math.random() * 1.3) * k;
+      s.position.copy(c); s.position.x += Math.cos(a) * rr; s.position.z += Math.sin(a) * rr; s.position.y += .22;
+      s.material.rotation = Math.random() * 6.3; s.material.opacity = 0;
+      add(s, 6 + Math.random() * 1.5, (e, t) => {
+        s.position.addScaledVector(vel, e); vel.multiplyScalar(Math.exp(-e * .4));
+        s.scale.setScalar(size * (.7 + Math.sqrt(t) * 1.2));
+        s.material.opacity = Math.min(1, t * 9) * .24 * Math.pow(1 - t, .55);
+      });
+    }
+    // poeira rente ao chão: abre em anel e disfarça a base das labaredas
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2 + Math.random() * .4;
+      const s = sprite(T.smoke, 0xc9bda9, THREE.NormalBlending);
+      const vel = new THREE.Vector3(Math.cos(a) * (2 + Math.random() * 1.4), .12 + Math.random() * .2, Math.sin(a) * (2 + Math.random() * 1.4));
+      const size = (1.5 + Math.random() * .8) * k;
+      s.position.copy(c); s.position.x += Math.cos(a) * .7; s.position.z += Math.sin(a) * .7; s.position.y += .25;
+      s.material.opacity = 0;
+      add(s, 1.8 + Math.random() * .8, (e, t) => {
+        s.position.addScaledVector(vel, e); vel.multiplyScalar(Math.exp(-e * 1.4));
+        s.scale.setScalar(size * (.5 + t * 1.3));
+        s.material.opacity = Math.min(1, t * 8) * (1 - t) * .3;
+      });
+    }
+    // detritos: lascas de concreto/tijolo (não cubos pretos), com tamanho,
+    // cor e giro variados. A distância é limitada pelo primeiro obstáculo,
+    // então nenhuma lasca termina dentro da parede.
+    const dMats = [
+      new THREE.MeshStandardMaterial({ color: 0x9d9a92, roughness: .96, metalness: 0 }),
+      new THREE.MeshStandardMaterial({ color: 0x8c5a4a, roughness: .96, metalness: 0 }),
+      new THREE.MeshStandardMaterial({ color: 0x6f6a61, roughness: .98, metalness: 0 })
+    ];
+    for (let i = 0; i < 18; i++) {
+      const sz = .05 + Math.random() * .12;
+      const d = new THREE.Mesh(new THREE.BoxGeometry(sz, sz * (.45 + Math.random() * .5), sz * (.6 + Math.random() * .7)),
+        dMats[i % 3].clone());
+      d.position.copy(c); d.position.y += .3 + Math.random() * .3; sc.add(d);
+      const v = new THREE.Vector3(Math.random() - .5, .55 + Math.random() * .8, Math.random() - .5).normalize().multiplyScalar(3.5 + Math.random() * 5.0);
+      const spin = new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(14);
+      // teto de deslocamento: o que o raio achar antes de 3,2 m
+      const hd = new THREE.Vector3(v.x, 0, v.z).normalize();
+      const wh = this.game.world.raycast({ x: c.x, y: c.y + .25, z: c.z }, { x: hd.x, y: 0, z: hd.z }, 3.4);
+      const maxD = wh ? Math.max(.25, wh.dist - .22) : 3.4;
+      add(d, 1.1 + Math.random() * .7, (e, t) => {
+        d.position.addScaledVector(v, e); v.y -= 12 * e;
+        const dx = d.position.x - c.x, dz = d.position.z - c.z, dl = Math.hypot(dx, dz);
+        if (dl > maxD) { d.position.x = c.x + dx / dl * maxD; d.position.z = c.z + dz / dl * maxD; v.x *= -.25; v.z *= -.25; }
+        d.position.y = Math.max(c.y - NADE.radius + .035, d.position.y);
+        d.rotation.x += spin.x * e; d.rotation.y += spin.y * e; d.rotation.z += spin.z * e;
+      });
     }
     // faíscas / estilhaços
-    const N = Math.round(70 * k), pos = new Float32Array(N * 3), vel = [];
-    for (let i = 0; i < N; i++) { pos.set([c.x, c.y + .1, c.z], i * 3); const d = new THREE.Vector3(Math.random() - .5, Math.random() * .9, Math.random() - .5).normalize().multiplyScalar(6 + Math.random() * 10); vel.push(d); }
+    const N = Math.round(110 * k), pos = new Float32Array(N * 3), vel = [];
+    for (let i = 0; i < N; i++) { pos.set([c.x, c.y + .15, c.z], i * 3); const d = new THREE.Vector3(Math.random() - .5, Math.random() * .95, Math.random() - .5).normalize().multiplyScalar(7 + Math.random() * 13); vel.push(d); }
     const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: T.spark, size: .14, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: T.spark, size: .19, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     pts.frustumCulled = false; sc.add(pts);
-    list.push({ o: pts, life: .9, upd: (e, t) => { const a = geo.attributes.position; for (let i = 0; i < N; i++) { vel[i].y -= 9.8 * e; a.setXYZ(i, a.getX(i) + vel[i].x * e, Math.max(c.y - .05, a.getY(i) + vel[i].y * e), a.getZ(i) + vel[i].z * e); } a.needsUpdate = true; pts.material.opacity = 1 - t; } });
-    // onda de choque no chão + marca queimada
+    add(pts, 1.05, (e, t) => { const a = geo.attributes.position; for (let i = 0; i < N; i++) { vel[i].y -= 9.8 * e; a.setXYZ(i, a.getX(i) + vel[i].x * e, Math.max(c.y - .05, a.getY(i) + vel[i].y * e), a.getZ(i) + vel[i].z * e); } a.needsUpdate = true; pts.material.opacity = 1 - t; });
+    // onda de choque no chão + poeira + marca queimada
     const ground = this.game.world.raycast({ x: c.x, y: c.y + .2, z: c.z }, { x: 0, y: -1, z: 0 }, 1.5), gy = ground ? ground.point.y + .015 : c.y - NADE.radius + .015;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(.7, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(c.x, gy + .01, c.z); sc.add(ring);
-    list.push({ o: ring, life: .4, upd: (e, t) => { ring.scale.setScalar(.3 + t * 5.5 * k); ring.material.opacity = .6 * (1 - t); } });
-    const scorch = new THREE.Mesh(new THREE.CircleGeometry(1.3, 32), new THREE.MeshBasicMaterial({ map: T.scorch, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    scorch.rotation.x = -Math.PI / 2; scorch.position.set(c.x, gy, c.z); sc.add(scorch);
-    list.push({ o: scorch, life: 18, upd: (e, t) => { scorch.material.opacity = t < .8 ? 1 : (1 - t) * 5; } });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.55, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffe0ad, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(c.x, gy + .012, c.z); sc.add(ring);
+    // onda de choque curta: raio final ~2,8 m (antes 7,8 m virava um "alvo")
+    add(ring, .5, (e, t) => { ring.scale.setScalar(.3 + t * 2.5 * k); ring.material.opacity = .7 * (1 - t); });
+    // marca queimada irregular: três manchas sobrepostas, bordas tortas
+    const scorchMat = () => new THREE.MeshBasicMaterial({ map: T.scorch, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (let i = 0; i < 3; i++) {
+      const geo = new THREE.CircleGeometry((1.25 - i * .26) * (.9 + Math.random() * .3), 24);
+      const pa = geo.attributes.position;
+      for (let vI = 1; vI < pa.count; vI++) {   // vértice 0 é o centro: não desloca
+        const kk = 1 + Math.sin(vI * 2.3 + i) * .16 + (Math.random() - .5) * .22;
+        pa.setXY(vI, pa.getX(vI) * kk, pa.getY(vI) * kk);
+      }
+      pa.needsUpdate = true;
+      const scorch = new THREE.Mesh(geo, scorchMat());
+      scorch.rotation.x = -Math.PI / 2; scorch.rotation.z = Math.random() * 6.28;
+      scorch.position.set(c.x + (Math.random() - .5) * .7, gy + i * .002, c.z + (Math.random() - .5) * .7);
+      sc.add(scorch);
+      add(scorch, 20, (e, t) => { scorch.material.opacity = t < .8 ? .85 : (1 - t) * 4.25; });
+    }
     for (const f of list) { f.t = 0; this.fx.push(f); }
+  }
+  _trail(p) {
+    const T = fxTextures(), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.smoke, color: 0xb6b1a7, transparent: true, opacity: .6, depthWrite: false }));
+    s.position.copy(p); s.scale.setScalar(.55); this.game.scene.add(s);
+    this.fx.push({ o: s, life: 1.1, t: 0, upd: (e, t) => { s.scale.setScalar(.55 + t * 1.0); s.material.opacity = .6 * (1 - t); } });
   }
   _updateFx(dt) {
     for (const f of this.fx) { f.t += dt; f.upd(dt, Math.min(1, f.t / f.life)); }

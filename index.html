@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="src/styles/lobby3.css">
 <link rel="stylesheet" href="src/styles/ranks.css">
 <link rel="stylesheet" href="src/styles/front.css">
+<link rel="stylesheet" href="src/styles/arena.css">
 <link rel="stylesheet" href="src/styles/teampick.css">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Barlow:wght@500&family=Inter:wght@300;400;600&family=JetBrains+Mono:wght@400;500&family=Chakra+Petch:wght@700&display=swap">
 <script type="importmap">
@@ -65,9 +66,11 @@
   <aside class="nt-panel" hidden aria-label="Notificações"></aside>
 
   <nav class="fm-modes">
-    <button class="on fm-hover" data-pick="competitive"><b>MODO FAVELA</b><small>5v5 · polícia e bandido</small></button>
+    <button class="on fm-hover" data-pick="competitive"><b>MODO FAVELA</b><small>PvP · pontos A e B</small></button>
     <button class="fm-hover" data-pick="deathmatch"><b>MATA-MATA</b><small>todos contra todos</small></button>
     <button class="fm-hover" data-pick="training"><b>TREINO</b><small>stand de tiro</small></button>
+    <button class="fm-hover" data-pick="dayz"><b>DAY Z</b><small>sobreviva aos zumbis</small></button>
+    <button class="fm-hover" data-pick="test"><b>CAMPO DE TESTES</b><small>animações e zumbis</small></button>
     <button class="fm-hover" data-pick="custom"><b>CUSTOM</b><small>sala, amigos e bots</small></button>
   </nav>
 
@@ -161,13 +164,18 @@
   <div id="killbanner" class="kb"></div>
   <div id="hudScore"></div>
   <div id="dead" class="hidden"><b>ABATIDO</b><span id="deadBy"></span><small id="deadT"></small></div>
+<div id="tapPlay" class="hidden" role="button" tabindex="0" aria-label="Clique para jogar">
+  <div class="tap-card"><b>CLIQUE PARA JOGAR</b><span>O mouse é travado para controlar a câmera. ESC pausa.</span></div>
+</div>
   <div id="hudInfo"></div>
   <div id="hudFps"></div>
   <div id="rangePrompt" class="hidden"><kbd>E</kbd> Menu do treino · bots e armas</div>
   <div id="rangeHits"></div>
-  <div id="hudNote">WASD move · Shift corre · Ctrl ou C agacha · Espaço pula · 1 principal · 2 pistola · 3 faca · Q última · R recarrega · Botão direito mira (VX-47, Vector e sniper) · V 1ª/3ª pessoa · Esc pausa e configurações</div>
+  <div id="orbitHint" class="hidden">CÂMERA GTA · mouse gira em volta do personagem · roda aproxima/afasta · O alterna câmera no ombro</div>
+  <div id="hudNote">WASD move · Shift corre · Ctrl ou C agacha · Espaço pula · 1 principal · 2 pistola · 3 faca · Q última · R recarrega · Botão direito mira · X troca de ombro · V 1ª/3ª pessoa · O câmera orbital · Esc pausa e configurações</div>
 </div>
 <div id="err" class="hidden"></div>
+<div id="arenaHud" class="hidden" aria-label="Painel do campo de testes"></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

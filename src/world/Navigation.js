@@ -1,7 +1,7 @@
 /** Grade de navegação (1 m) sobre o CollisionWorld: alcance por flood-fill e caminhos A* (base para os bots).
  *  Mapas de morro (FAVELA) passam floorAt(x,z): cada célula guarda a altura do piso e só liga com vizinhas de degrau pequeno (2,5D). */
 const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
-const MAX_RISE = .6;   // degrau máximo entre células vizinhas (m); a colisão sobe .45 por passo e rampas dividem em vários
+const MAX_RISE = .7;   // degrau máximo entre células vizinhas (m); preciso para lances de 1,5 m em 2,4 m
 
 export class Navigation {
   constructor(world, bounds, seed, cell = 1, floorAt = null) {

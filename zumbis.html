@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>SHADOW OPS — Zumbis: teste de animações</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; }
+  body { font-family: "Inter", system-ui, sans-serif; color: #e8edf2; }
+  #view { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  .top { position: fixed; top: 22px; left: 26px; z-index: 5; pointer-events: none; }
+  .top h1 { margin: 0; font-family: "Oswald", sans-serif; font-size: 26px; letter-spacing: .14em; color: #f2f5f8; }
+  .top p { margin: 6px 0 0; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: #7f8b99; }
+
+  .credits { position: fixed; top: 22px; right: 26px; z-index: 5; text-align: right; font-size: 11px; line-height: 1.7; color: #63707f; pointer-events: none; }
+  .credits b { color: #9aa7b5; font-weight: 500; }
+
+  .panel { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 6;
+    width: min(1180px, calc(100vw - 32px)); background: rgba(12,15,20,.82); border: 1px solid rgba(255,255,255,.07);
+    border-radius: 14px; padding: 12px 14px 10px; backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row + .row { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.06); }
+  button { appearance: none; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.04);
+    color: #c9d3dd; font: 500 12px/1 "Inter", sans-serif; letter-spacing: .02em; padding: 9px 12px; border-radius: 8px; cursor: pointer; transition: .16s; }
+  button:hover { background: rgba(255,255,255,.09); color: #fff; border-color: rgba(255,255,255,.16); }
+  button.on { background: #d8b45a; border-color: #d8b45a; color: #171307; box-shadow: 0 0 18px rgba(216,180,90,.28); }
+  button.ghost { background: transparent; }
+  .sep { width: 1px; height: 22px; background: rgba(255,255,255,.08); margin: 0 4px; }
+  .spacer { flex: 1; }
+  .status { font-size: 11px; color: #7f8b99; letter-spacing: .06em; white-space: nowrap; }
+  .status b { color: #d8b45a; font-weight: 600; }
+  .range { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #7f8b99; }
+  input[type=range] { width: 110px; accent-color: #d8b45a; }
+  .hint { font-size: 11px; color: #5f6b79; letter-spacing: .04em; }
+
+  #loading { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: #07090c; gap: 18px; transition: opacity .5s; }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  .bar { width: 260px; height: 3px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: #d8b45a; transition: width .25s; }
+  #loading p { margin: 0; font: 500 12px/1 "Inter", sans-serif; letter-spacing: .22em; text-transform: uppercase; color: #7f8b99; }
+
+  @media (max-width: 760px) {
+    .credits { display: none; }
+    .panel { bottom: 10px; padding: 9px; }
+    button { padding: 8px 9px; font-size: 11px; }
+    .hint { display: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+
+<header class="top">
+  <h1>ZUMBIS — TESTE DE ANIMAÇÕES</h1>
+  <p>4 personagens · 10 movimentos · mesma base de animação</p>
+</header>
+
+<div class="credits">
+  <b>pxltiger</b> · Zombie<br>
+  <b>Juangamer</b> · Zombie Scream<br>
+  <b>Grim Greg</b> · Zombie<br>
+  <b>LxNazarov</b> · Zombie Hazmat<br>
+  <span style="opacity:.7">Modelos CC-BY (Sketchfab)</span>
+</div>
+
+<section class="panel">
+  <div class="row" id="actions">
+    <button class="ghost" data-act="REST">Repouso</button>
+    <span class="sep"></span>
+    <button data-act="Idle">Parado</button>
+    <button data-act="Walk">Andar</button>
+    <button data-act="Walk1">Andar B</button>
+    <button data-act="Run">Correr</button>
+    <button data-act="Attack">Ataque</button>
+    <button data-act="FallingBack">Queda de costas</button>
+    <button data-act="FallingForward">Queda de frente</button>
+    <span class="sep"></span>
+    <button data-act="Walk_InPlace">Andar (lugar)</button>
+    <button data-act="Run_InPlace">Correr (lugar)</button>
+    <button data-act="Walk1_InPlace">Andar B (lugar)</button>
+  </div>
+  <div class="row">
+    <button id="pause" class="ghost">Pausar</button>
+    <div class="range"><span>Velocidade</span><input id="speed" type="range" min="0.15" max="1.6" step="0.05" value="1"><span id="speedv">1.0×</span></div>
+    <span class="spacer"></span>
+    <span class="status">Tocando: <b id="now">—</b></span>
+    <span class="sep"></span>
+    <span class="hint">arraste para girar · roda do mouse para aproximar</span>
+  </div>
+</section>
+
+<div id="loading">
+  <p id="loadtext">Carregando zumbis…</p>
+  <div class="bar"><i id="loadbar"></i></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const MODELS = [
+  { id: 'pxltiger', file: 'assets/zombies/game/zombie_pxltiger.glb', name: 'PXLTIGER', sub: 'pxltiger', x: -2.55 },
+  { id: 'scream',   file: 'assets/zombies/game/zombie_scream.glb',   name: 'SCREAM',   sub: 'Juangamer', x: -0.85 },
+  { id: 'grim',     file: 'assets/zombies/game/zombie_grim.glb',     name: 'GRIM',     sub: 'Grim Greg', x: 0.85 },
+  { id: 'hazmat',   file: 'assets/zombies/game/zombie_hazmat.glb',   name: 'HAZMAT',   sub: 'LxNazarov', x: 2.55 },
+];
+const FALLS = new Set(['FallingBack', 'FallingForward']);
+const LOOP = new Set(['Idle', 'Walk', 'Walk1', 'Run', 'Walk_InPlace', 'Run_InPlace', 'Walk1_InPlace', 'Attack']);
+const LABELS = {
+  Idle: 'Parado', Walk: 'Andar', Walk1: 'Andar B', Run: 'Correr', Attack: 'Ataque',
+  FallingBack: 'Queda de costas', FallingForward: 'Queda de frente',
+  Walk_InPlace: 'Andar (lugar)', Run_InPlace: 'Correr (lugar)', Walk1_InPlace: 'Andar B (lugar)', REST: 'Repouso'
+};
+
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07090c);
+scene.fog = new THREE.Fog(0x07090c, 14, 30);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 2.1, 9.4);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.02, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.enablePan = false;
+controls.minDistance = 3.2;
+controls.maxDistance = 15;
+controls.minPolarAngle = 0.25;
+controls.maxPolarAngle = 1.52;
+controls.update();
+
+scene.add(new THREE.HemisphereLight(0x9fb6d6, 0x121821, 1.05));
+const key = new THREE.SpotLight(0xfff2dd, 520, 30, 0.6, 0.6, 1.35);
+key.position.set(-4.6, 7.4, 5.6);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.02;
+key.target.position.set(0, 1, 0);
+scene.add(key, key.target);
+const rim = new THREE.SpotLight(0x9fc7ff, 300, 30, 0.65, 0.65, 1.25);
+rim.position.set(4.2, 5.4, -5.2);
+rim.target.position.set(0, 1.1, 0);
+scene.add(rim, rim.target);
+const fill = new THREE.PointLight(0xffd9b0, 42, 16, 1.5);
+fill.position.set(3.6, 2.2, 4.2);
+scene.add(fill);
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(16, 64),
+  new THREE.MeshStandardMaterial({ color: 0x15191f, roughness: 0.92, metalness: 0.05 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const ring = new THREE.Mesh(
+  new THREE.RingGeometry(6.9, 7.0, 96),
+  new THREE.MeshBasicMaterial({ color: 0x2a313a, transparent: true, opacity: 0.7 })
+);
+ring.rotation.x = -Math.PI / 2; ring.position.y = 0.002; scene.add(ring);
+
+function labelSprite(text, sub) {
+  const c = document.createElement('canvas');
+  c.width = 640; c.height = 200;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  g.textAlign = 'center';
+  g.fillStyle = 'rgba(232,237,242,0.95)';
+  g.font = '600 54px Oswald, Inter, sans-serif';
+  g.fillText(text, c.width / 2, 84);
+  g.fillStyle = 'rgba(216,180,90,0.85)';
+  g.font = '500 30px Inter, sans-serif';
+  g.fillText(sub, c.width / 2, 132);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(1.55, 0.48, 1);
+  return sp;
+}
+
+const loader = new GLTFLoader();
+const bar = document.getElementById('loadbar');
+const loadtext = document.getElementById('loadtext');
+let loaded = 0;
+const models = [];
+
+function normalizeName(n) { return String(n).split('|').pop(); }
+
+function prepare(gltf, cfg) {
+  const root = gltf.scene;
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3(); box.getSize(size);
+  const h = size.y || 1;
+  const s = 1.8 / h;
+  const holder = new THREE.Group();
+  holder.add(root);
+  holder.scale.setScalar(s);
+  holder.updateMatrixWorld(true);
+  const b2 = new THREE.Box3().setFromObject(holder);
+  holder.position.x = cfg.x - (b2.min.x + b2.max.x) / 2;
+  holder.position.z = - (b2.min.z + b2.max.z) / 2;
+  holder.position.y = -b2.min.y;
+  scene.add(holder);
+
+  root.traverse(o => {
+    if (o.isMesh || o.isSkinnedMesh) {
+      o.castShadow = true; o.receiveShadow = true;
+      o.frustumCulled = false;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) if (m) { m.side = THREE.FrontSide; if (m.map) m.map.colorSpace = THREE.SRGBColorSpace; }
+    }
+  });
+
+  const label = labelSprite(cfg.name, cfg.sub);
+  label.position.set(cfg.x, 2.12, 0);
+  scene.add(label);
+
+  const mixer = new THREE.AnimationMixer(root);
+  const clips = {};
+  for (const c of gltf.animations) clips[normalizeName(c.name)] = c;
+  return { cfg, root, mixer, clips, actions: {}, current: null, rest: false, holder };
+}
+
+function play(entry, name) {
+  if (name === 'REST') {
+    entry.mixer.stopAllAction();
+    entry.current = null;
+    entry.root.traverse(o => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.pose(); });
+    entry.rest = true;
+    return;
+  }
+  const clip = entry.clips[name];
+  if (!clip) return;
+  const prev = entry.current;
+  const action = entry.actions[name] || (entry.actions[name] = entry.mixer.clipAction(clip));
+  const once = FALLS.has(name);
+  action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+  action.clampWhenFinished = once;
+  action.enabled = true;
+  action.setEffectiveTimeScale(1);
+  action.setEffectiveWeight(1);
+  action.reset();
+  if (prev && prev !== action) { prev.fadeOut(0.18); action.fadeIn(0.18); }
+  action.play();
+  entry.current = action;
+  entry.rest = false;
+}
+
+let speed = 1, paused = false;
+function setAction(name) {
+  for (const m of models) play(m, name);
+  document.querySelectorAll('#actions button').forEach(b => b.classList.toggle('on', b.dataset.act === name));
+  document.getElementById('now').textContent = LABELS[name] || name;
+  if (name === 'REST') { paused = false; updatePause(); }
+}
+function updatePause() {
+  const b = document.getElementById('pause');
+  b.textContent = paused ? 'Continuar' : 'Pausar';
+  b.classList.toggle('on', paused);
+}
+
+document.querySelectorAll('#actions button').forEach(b => b.addEventListener('click', () => setAction(b.dataset.act)));
+document.getElementById('pause').addEventListener('click', () => { paused = !paused; updatePause(); });
+document.getElementById('speed').addEventListener('input', e => {
+  speed = parseFloat(e.target.value);
+  document.getElementById('speedv').textContent = speed.toFixed(1).replace('.', ',') + '×';
+});
+
+const clock = new THREE.Clock();
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!paused) for (const m of models) m.mixer.update(dt * speed);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+Promise.all(MODELS.map(cfg => new Promise((res, rej) => {
+  loader.load(cfg.file, g => {
+    try { res(prepare(g, cfg)); } catch (e) { rej(e); }
+    loaded++; bar.style.width = (loaded / MODELS.length * 100) + '%';
+    loadtext.textContent = `Carregando zumbis… ${loaded}/${MODELS.length}`;
+  }, undefined, rej);
+}))).then(list => {
+  models.push(...list);
+  globalThis.__dbg = { scene, camera, controls, models, renderer, THREE };
+  document.getElementById('loading').classList.add('hide');
+  setTimeout(() => document.getElementById('loading')?.remove(), 700);
+  setAction('Idle');
+  tick();
+}).catch(e => {
+  console.error(e);
+  loadtext.textContent = 'Erro ao carregar: ' + (e.message || e);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

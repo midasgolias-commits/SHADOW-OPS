@@ -1,7 +1,7 @@
 # SHADOW OPS: progresso do projeto
 
 Tiro tático em **terceira pessoa** no navegador (Three.js 0.160 via CDN, módulos ES, sem build).
-Última atualização: 13/11/2026 (mapa **FAVELA** e o competitivo virou **MODO FAVELA**: Polícia contra Bandido).
+Última atualização: 07/12/2026 (mapa **FAVELA** reconstruído na V2, em teste no jogo; revisões J/K preservadas; não publicado).
 
 ## Como rodar (Windows)
 Na pasta do jogo, dê dois cliques em **`JOGAR SHADOW OPS.bat`** — ou use o atalho **`SHADOW OPS - JOGAR`** na Área de Trabalho.
@@ -489,3 +489,94 @@ WASD move · Shift corre · Ctrl/C agacha · Espaço pula · botão esquerdo ati
   sem opção FAVELA no menu, na aba CUSTOM e no online. Game.js/main.js/MapData.js sem o código do mapa.
 - MODO FAVELA (Polícia x Bandido com escolha de lado) continua e foi testado em WAREHOUSE e CELEIRO (menu e CUSTOM); textos da escolha de lado
   agora genéricos. O motor de terreno/navegação 2,5D ficou (serve para mapas futuros). Recuperável pelo git (79a429d, daa5232).
+
+## 05/12 — Mapa FAVELA novo, revisão D (não publicado)
+- Quarteirão **200 × 155 m**: beco de 3,2 m com 3 lances, praça com fonte, mirante, morro de 7 patamares e platô com capela.
+- **15 casas** (10 entráveis, 2 lojas), 136 cômodos, 68 portas, 251 janelas; paredes 0,18/0,12 m, colunas 0,20 m, vigas, lajes e telhados.
+- **8 veículos reais CC-BY** (Uno, Kombi, Fusca, Chevette, CB750) e 6 cadeiras monobloc CC0; créditos em docs/favela/CREDITOS-MODELOS.md.
+- Orçamento: GLB **38,4 MB**, **319.720 tris**, **91 draw calls**, 91 materiais, 193 nós; QA **29 PASS / 0 WARN / 0 FAIL**.
+- Atlas único de decalques (30 → 1 material), tapetes reais, céu sem emenda, serras suaves, remendos de reboco, portas abrindo para fora.
+- Evidências: 14 renders 1600×900 em `renders/favela/views/`, snapshot congelado em `renders/favela/critique_C2/`, 4 capturas do jogo.
+- Teste no navegador: MODO FAVELA 5v5, 60 FPS, spawn (-12, 8.94, -21), escada do beco y 0→2,94, bar, tiro 30→25.
+- Parecer: docs/favela/CRITICA-2026-12-05-D.md (em avaliação).
+- Push bloqueado: a conta gh não tem permissão em midasgolias-commits/SHADOW-OPS.
+
+## 05/12 — Revisão E (aguardando o crítico)
+- **Beco**: 4 afloramentos de rocha, 6+ grafites, entulho, pneus, capim, degraus gastos, toldos caídos e 2 corrimãos.
+- **Rua**: faixa central pintada removida; tampas de ferro escuras; mais remendos, óleo, mato e lixo. A rua deixou de parecer avenida.
+- **Praça**: segundo gol de perfil, 2 bancos extras, sacos de lixo e capim; fachada oeste da `externo_5` com janelas, ar, manchas e tag.
+- **Mirante**: 36 moitas na crista + 16 árvores, Cristo no contraforte leste, 2 camadas de serra e casario denso no talude.
+- **Interiores**: janela interna com vista diurna (`window_day`), cortinas com dobras, forro corrigido, portas para fora e 11 câmeras internas.
+- **Materiais**: reboco mais saturado, tijolo em escala, atlas de decalques (30 → 1), atlas de portas, telhados com ferrugem/musgo.
+- Orçamento: GLB **38,3 MB**, **317.088 tris**, **94 draw calls**, 94 materiais, 196 nós; QA **29 PASS / 0 WARN / 0 FAIL**; 2.676 colisores; 0 avisos de spawn.
+- Evidências: 19 renders 1600×900 em `renders/favela/views_E2/`; snapshot em `renders/favela/critique_E/`; 3 capturas no jogo; `browser_test_E.json`.
+- Navegador: rAF ~30 Hz na aba de automação; render bruto 7,0 ms/frame no spawn e 4,3 ms/frame no interior (8 amostras, `gl.finish()`). Não há prova de 60 FPS em monitor 60 Hz.
+- Parecer E: `docs/favela/CRITICA-2026-12-05-E.md` (gerado pelo crítico; veredito ainda pendente).
+- Push continua bloqueado: a conta `gh` não tem permissão em `midasgolias-commits/SHADOW-OPS`.
+
+## 06/12 — Revisão H (G-01 a G-04 + acabamento, aguardando crítico/testador)
+- **G-01 mão de apoio**: `_curl` da mão esquerda nos fuzis e punho fechado no Urban; as 4 skins atiram com a mão sob o guarda-mato.
+- **G-02 mirante**: câmera refeita; `mirante.png` mostra parapeito, casario e Cristo com braços abertos.
+- **G-03 CB750**: moto movida para longe do Uno; roda dianteira e garfo no lugar.
+- **G-04 granada**: `nades.update` depois de `_updateAvatar`; arremesso assado (0,767 s) e soltura em 0,47 s; explosão com fogo, fumaça cinza-clara, detritos, anel, marca queimada, luz 260 e tremor 0,12–0,18.
+- **Quiosque**: interior procedural (`kiosk_interior.png`), cardápio `menu_1`, garrafas, banquetas e câmera oficial nova.
+- **Spawns**: 4 dos 5 spawns da Polícia olhavam para a parede a 3–5 m; yaws corrigidos para a rua/centro (GLB não mudou).
+- **Bar**: janela com interior quente; pneus como banda + aro; postes nos fios da praça.
+- Orçamento: GLB **39,0 MB**, **319.512 tris**, **96 draws**, 96 materiais, 198 nós; QA **36 PASS / 0 WARN / 0 FAIL**; 2.697 colliders; 15 casas; 70/70 portas livres.
+- Testes: 14 PASS / 0 FAIL; 4 skins (soldier, military, thug2, urban), corrida 1,44–1,45 m, clarão, arremesso soldier e urban, explosão 130 FX, órbita, 59 FPS na RTX 2060 SUPER.
+- Evidências: `renders/favela/views_H/` (25 vistas), `renders/favela/critique_H/` (31 arquivos + MANIFEST), `renders/favela/testes_H/`, `anim/{soldier,military,thug2,urban}_H/`, `throw/`, `throw_urban/`, `grenade/`, `orbit/`, `bench_hw.json`.
+- Parecer H: `docs/favela/CRITICA-2026-12-06-H.md` (pendente); testes em `docs/favela/TESTES-2026-12-06-H.md`.
+- Push continua bloqueado: a conta `gh` não tem permissão em `midasgolias-commits/SHADOW-OPS`.
+
+## 06/12 — Revisão G (R1 + A-01, aguardando crítico/testador)
+- **Beco/escadaria R1**: 6 lances de 8 degraus (2,4 m visíveis, offsets de ±0,30 m), patamares, paredes de tijolo, corrimãos de tubo enferrujado e entulho; sem placas comerciais no beco.
+- **Fiação A-01**: 4 fios por vão, drops para as fachadas, transformador e fiação extra no beco.
+- **Cristo**: 10.800 tris (era 14.000) para voltar à meta de 320k; a 180 m do mirante não há perda visível.
+- Orçamento: GLB **38,8 MB**, **319.328 tris**, **95 draws**, 95 materiais, 197 nós; QA **36 PASS / 0 WARN / 0 FAIL**; 2.693 colliders; 15 casas; 70/70 portas livres.
+- **Urban**: fuzil flutuante corrigido — o rig tem os 16 ossos de dedo ~1,1 m fora do punho; o jogo ignora dedos fora da mão (`src/weapons/WeaponModels.js`).
+- Animações: baterias limpas em soldier/military/thug2/urban; granada e câmera orbital re-testadas.
+- Evidências: `renders/favela/views_G_final/` (12 renders 1600×900), `renders/favela/critique_G/` (18 arquivos + MANIFEST) e `game_beco.png`; QA em `assets/maps/favela/qa.json`.
+- Publicado localmente: `assets/maps/favela/favela.glb` atualizado para a revisão G (40.728.904 bytes); antes o arquivo servido era o GLB antigo.
+- Push continua bloqueado: a conta `gh` não tem permissão em `midasgolias-commits/SHADOW-OPS`.
+
+## 06/12 — Revisão I (pós-parecer H; aguardando crítico/testador)
+- **Praça/fonte**: fonte em 3 níveis (raio 2,70), água escura fosca, **sem jatos verticais** e sem vaso/planta dentro da bacia; bananeira em (-10,5; 27) e mangueira em (2,4; 27,7), fora da bacia; crista leste sem bananeiras/palmeiras.
+- **Céu**: mundo encoberto frio (`setup_world`), sol (1,0; 0,80; 0,62) energia 3,8; as 25 vistas de `views_I/` foram refeitas com esse céu.
+- **Cristo**: decimado de 10.800 para **2.400 tris**; `rotation_mode = "XYZ"` antes do yaw `+π/2`; braços abertos e frente para o mirante.
+- **Rua/T**: a rua continua a leste até x=96, com postes/fios e casario recuado 6 m em y≈-18; CB750 em (-10,2; -18,1) yaw π/2+0,06.
+- **Lojas**: a coluna central da frente não é mais desenhada; a contagem `columns` desconta 1 por loja.
+- **Spawn**: 5º defensor saiu de (4; -18,5) para (4; -17,4); export com **0 avisos**.
+- **Câmera orbital**: o zoom livre vai de 1,35 a 6 m; perto de parede a colisão agora **encolhe abaixo do mínimo** (0,90 m no teste) em vez de atravessar o tijolo. O teste FP→orbital foi corrigido (antes ele saía da órbita em vez de entrar) e agora volta à 3ª com avatar visível e sem viewmodel.
+- **Granada**: a pausa do still ficou em **0,2 s de voo** (fusível restante 2,3 s; y=1,54 m, v=15,91 m/s) e o conserto passou a envolver `nades.update` — o `setInterval` do CDP perdia quadros e pausava no chão. Fumaça em cinza-média (`0xaaa69d…`), close da granada em voo e still novo do **scorch** (`10_scorch.png`).
+- **GLB servido**: o `assets/maps/favela.glb` ainda era o **G** (SHA `292078EA…`, 40.728.904 B) apesar das evidências H. Rodei `export_game.py` e recopiei o test I10; agora `favela.glb` = `favela_test.glb` = SHA-256 `E1F5750C18520B27822729D6918ADC47018EEE3CD08EC8CD90D8FDF98F2841BA` (40.377.556 B).
+- Orçamento I10: **38,5 MB / 317.802 tris / 96 draws / 96 materiais / 198 nós**; STATS 12.563 boxes / 325.475 tris / 15 casas / 360 bg / **2.917 colliders**; QA **36 PASS / 0 WARN / 0 FAIL**; audit `doors: 70`, `doors_declared: 68`; 251 janelas.
+- Testes: 5 skins × 10 stills (8 estados, fases 6/40/73%, `RUN_PROOF`/`WALK_PROOF`), ficha de rosto/tronco/corpo (15 stills), arremesso soldier/urban, granada (voo, explosão, fumaça, detritos, scorch, dano 140 e som), feedback (clarão, recuo, ADS, hitmarker, impacto e decal) e órbita (1,35–6 m, colisão 0,90, pistola/faca/granada, FP→3ª).
+- **Feedback I (final):** o tiro de prova agora sai na pose de ombro (não no quadril); no hitmarker o bot foi posto no raio da câmera (o ombro de 0,48 m fazia o tiro passar 8 cm ao lado) e o resultado foi **Echo 68 HP, zona corpo, `#hitmark.on`**, 1 decal, `errors []`, `failed []`.
+- Evidências: `renders/favela/views_I/` (25), `anim_I/`, `chars_I/`, `throw_I/`, `throw_urban_I/`, `grenade_I/`, `orbit_I/`, `feedback_I/`; snapshot **`renders/favela/critique_I/` congelado com 254 arquivos indexados**, 25 vistas e 136 arquivos de evidência; GLB do snapshot = servido = `E1F5750C…`.
+- Parecer I (a produzir pelo crítico): `docs/favela/CRITICA-2026-12-06-I.md`; testes (a produzir): `docs/favela/TESTES-2026-12-06-I.md`.
+- Push continua bloqueado: a conta `gh` não tem permissão em `midasgolias-commits/SHADOW-OPS`.
+
+## 06/12 — Revisão J (pós-parecer I; aguardando crítico/testador)
+- **Mapa J5**: céu encoberto frio, costa oeste com **3 fileiras de casas**, montanha NW **subdividida**, barrancos e vegetação de encosta; as 4 torres altas da rua saíram (`build_map.py`). 25 vistas em `renders/favela/views_J/` + `_browser_J.png`; a praça/fonte, o Cristo e o beco continuam os da I.
+- Orçamento: GLB **37,4 MB / 301.560 tris / 96 draws / 96 materiais / 198 nós**; STATS **10.637 boxes / 317.552 tris / 15 casas / 103 props / 361 casas de fundo**; **2.948 colliders**; QA **36 PASS / 0 WARN / 0 FAIL**; audit `doors: 70`, `doors_declared: 68`.
+- **GLB servido = snapshot**: `assets/maps/favela.glb` = `assets/maps/favela/favela_test.glb` = SHA-256 `6755841A0158726F90DA3A634ED6F7F0B706B65B8AB9FDB9D547E522208BB911` (**39.253.408 B**); o freeze grava `served_glb.matches_snapshot` no `MANIFEST.json`.
+- **I-02 hitmarker**: `Game._hitmark` é a fonte única (260 ms corpo / 420 ms abate, 4 hastes de 2×9 px); `main.js` só toca o som. O X aparece no peito do bot em `feedback_J/fb_4_hitmarker.png` (Echo 68 HP, zona corpo).
+- **I-03 decal**: o teste dispara **3 tiros reais agrupados** na parede em z=21,90, esconde os bots e a mira (`visibility:hidden`), aproxima a câmera para 2,5 m; `fb_5_decal` mostra **3 decals** sobrepostos legíveis.
+- **I-04 recuo**: rajada real de 3 tiros sem ADS soma **0,0165 rad (~15 px em 900p)** em `fb_2_recoil`; a rampa de `Weapons.js` (`recoil .011`, `ramp .1`) é a mesma do jogo; um tiro dá 0,0055 rad.
+- **I-05 faca**: offsets de 3ª pessoa zerados em `grips.json` (izzy/bot), `curl: 1`, `wrist: [0,90,0]`; a faca aparece na mão em `orbit_J/9_faca` e o golpe procedural (`KnifeSlash`) é congelado em 32% do arco em `anim_J/*/7_knife` (5 skins).
+- **ADS**: `feedback_J/fb_3_ads` mostra a mira holográfica centrada, o corpo escondido e fov 17 (`p.aim=1` no teste); `fb_1_shot` tem clarão em estrela e 1 decal.
+- **Granada**: série de fumaça em 0,4/1,2/2,6 s (`7_close_fire`, `8_close_smoke`, `9_close_smoke_late`), detritos com materiais de concreto/tijolo, **scorch irregular** (`10_scorch`), granada em voo em 3/4 no urban; dano 140 e 5 bots atingidos.
+- **Câmera orbital**: zoom livre **1,35–6 m** (`PlayerController.js`: clamp 1,35–6, piso 0,55 m no pivô); `3_perto` (pivô 1,35 m), `4_longe` 6,1 m; colisão de parede enquadrada de lado (`camDist 1,92`), sem entrar no torso; faca/pistola/granada na mão; FP→3ª volta com avatar visível e sem viewmodel.
+- **Animações**: **5 skins × 14 stills** (8 estados + 3 fases + muzzle), `errors []`, `failed []`; soldier/military/thug2/urban recapturados depois do JS novo; `walkProof` 4,94 m/s e corrida 7,22 m/s; o soldado e o military voltaram a mostrar o avatar nas fases A/B/C.
+- Evidências: `renders/favela/views_J/`, `anim_J/`, `chars_J/`, `throw_J/`, `throw_urban_J/`, `grenade_J/`, `orbit_J/`, `feedback_J/`; snapshot **`renders/favela/critique_J/`** com MANIFEST, fonte e `served_glb`.
+- Parecer J e testes: a produzir em `docs/favela/CRITICA-2026-12-06-J.md` e `docs/favela/TESTES-2026-12-06-J.md`.
+- Push continua bloqueado: a conta `gh` não tem permissão em `midasgolias-commits/SHADOW-OPS`.
+
+
+## 07/12 — Reconstrução V2 do mapa (em teste no jogo)
+- **Planta nova** em `tools/favela/layout_v2.py` (plano em `docs/favela/MACROPLANTA-V2.md`): rua no vale, três patamares de 3 m, escada A, flanco B em zigue-zague, becos com laje-piso, praça com fonte, mirante, Cristo e serra leste em duas camadas.
+- **Build final**: 298.320 tris no Blender / **260.126 no GLB**, 9.017 boxes, 15 casas, 442 casas de fundo, 94 materiais, **2.347 colliders**; `favela_v2.glb` com 35,9 MB. `FavelaDataV2.js` exportado com 0 avisos.
+- **QA**: `qa_v2_routes.py` **38 PASS**; `qa_v2_nav.mjs` **26 PASS** (9 escadas internas); `test_shop_climb.mjs` **5/5 lojas · 15 PASS** (bar, mercado, padaria, farmácia e mercado leste: subir, andar no andar de cima e descer).
+- **Passe visual 07/12**: decais de umidade/grafite na face real das paredes; `back_dressing` dos becos visível (portas, janelas, ACs, toldos); andar de cima com forro, luminária, cartaz e prateleira; serra com copas maiores e 76+68 árvores; empenas brancas com janela lateral e peitoril; tarps menores e mais ferrugem.
+- O jogo carrega a V2 em teste por `FavelaDataV2.js` / `favela_v2.glb`; `favela.glb` e `FavelaData.js` servidos continuam os do K. **A promoção (`export_game.py --v2 --install`) só acontece com o aceite do dono.**
+- Evidências: `renders/favela/v2_check/` (vistas de conferência) e `renders/favela/v2_check/shop_climb/` (stills + `report.json`).

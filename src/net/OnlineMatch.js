@@ -17,10 +17,10 @@ const _v = new THREE.Vector3(), _d = new THREE.Vector3();
 
 class RemotePlayer {
   constructor(game, info) {
-    this.game = game; this.id = info.id; this.name = info.name || 'Amigo'; this.skin = info.skin === 'bot' ? 'bot' : 'izzy';
+    this.game = game; this.id = info.id; this.name = info.name || 'Amigo'; this.skin = game.assets.chars[info.skin] ? info.skin : 'izzy';
     this.pos = new THREE.Vector3(0, -50, 0); this.target = this.pos.clone(); this.yaw = 0; this.tYaw = 0; this.pitch = 0;
     this.s = null; this.alive = false; this.seen = false; this.fireT = 0; this.height = 1.8;
-    const { obj, clips } = game.assets.instance(this.skin); obj.scale.setScalar(.01); obj.visible = false;
+    const { obj, clips } = game.assets.instance(this.skin); obj.scale.setScalar(game.assets.modelScale(this.skin)); obj.visible = false;
     this.obj = obj; this.anim = new CharacterAnimator(obj, clips); game.scene.add(obj);
     this.held = new HeldWeapon(obj, game.assets.weapons, this.skin, { flashLight: true }); this.held.attachTo(game.scene);
     this.anim.withPose('fire', () => this.held.calibrate());
@@ -94,7 +94,7 @@ export class OnlineMatch {
     // manda o meu estado
     this.sendT -= dt; if (this.sendT > 0) return; this.sendT = 1 / ONLINE.sendHz;
     const g = this.game, p = g.player, w = g.weapons.hud(), r = n => Math.round(n * 100) / 100;
-    this.net.sendGame({ t: 'st', s: { p: [r(p.pos.x), r(p.pos.y), r(p.pos.z)], y: r(p.yaw), pi: r(p.pitch), sp: r(p.grounded ? p.speed : Math.min(p.speed, 2)),
+    this.net.sendGame({ t: 'st', s: { p: [r(p.pos.x), r(p.pos.y), r(p.pos.z)], y: r(p.bodyYaw ?? p.yaw), pi: r(p.pitch), sp: r(p.grounded ? p.speed : Math.min(p.speed, 2)),
       f: r(p.localVel.fwd), sd: r(p.localVel.side), c: p.crouch ? 1 : 0, a: p.grounded ? 0 : 1, w: w.id, sw: w.state === 'switch' && w.pending ? 1 : 0,
       st: w.state, aim: w.aiming ? 1 : 0, dead: p.dead ? 1 : 0, hp: Math.round(p.health) } });
   }

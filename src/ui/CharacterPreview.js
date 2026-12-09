@@ -54,7 +54,7 @@ export class CharacterPreview {
     for (const [id, f] of this.squad) if (!want.has(id)) { this._dropFigure(f); this.squad.delete(id); }
     const used = new Set([...this.squad.values()].map(f => f.spot));
     for (const [id, p] of want) {
-      const skin = p.skin === 'bot' ? 'bot' : 'izzy', weapon = p.primary || 'rifle';
+      const skin = this.assets.chars[p.skin] ? p.skin : 'izzy', weapon = p.primary || 'rifle';
       let f = this.squad.get(id);
       if (f && f.skin !== skin) { this._dropFigure(f); this.squad.delete(id); f = null; }
       if (!f) {
@@ -68,7 +68,7 @@ export class CharacterPreview {
     }
   }
   _makeFigure(skin) {
-    const { obj, clips } = this.assets.instance(skin); obj.scale.setScalar(.01); obj.traverse(n => { if (n.isMesh) n.castShadow = true; });
+    const { obj, clips } = this.assets.instance(skin); obj.scale.setScalar(this.assets.modelScale(skin)); obj.traverse(n => { if (n.isMesh) n.castShadow = true; });
     this.scene.add(obj);
     const held = new HeldWeapon(obj, this.assets.weapons, skin); held.attachTo(this.scene);
     const ca = new CharacterAnimator(obj, clips); ca.withPose('fire', () => held.calibrate()); ca.dispose();
@@ -76,9 +76,9 @@ export class CharacterPreview {
   }
   _poseFigure(f, weapon) {
     f.weapon = weapon; f.held.set(weapon); f.held.snap = true; f.mixer.stopAllAction();
-    const knife = KNIVES.has(weapon), a = f.mixer.clipAction(f.clips[knife ? 'knife_idle' : 'idle'] || f.clips.idle);
+    const a = f.mixer.clipAction(f.clips.idle);
     a.play(); a.time = Math.random() * a.getClip().duration;   // cada um num ponto da animação (não ficam sincronizados)
-    f.held.scene = knife ? 'knife_idle' : 'idle';
+    f.held.scene = 'idle';
   }
   _tag(f) {
     if (f.tag) { this.scene.remove(f.tag); f.tag.material.map.dispose(); f.tag.material.dispose(); }
@@ -98,7 +98,7 @@ export class CharacterPreview {
     if (!this.assets.ready) return;
     if (skin !== this.skin) {
       if (this.obj) { this.scene.remove(this.obj); this.mixer.stopAllAction(); this.held.dispose(); }
-      const { obj, clips } = this.assets.instance(skin); obj.scale.setScalar(.01); obj.traverse(n => { if (n.isMesh) n.castShadow = true; });
+      const { obj, clips } = this.assets.instance(skin); obj.scale.setScalar(this.assets.modelScale(skin)); obj.traverse(n => { if (n.isMesh) n.castShadow = true; });
       this.scene.add(obj); this.obj = obj; this.clips = clips; this.skin = skin;
       this.held = new HeldWeapon(obj, this.assets.weapons, skin, { skins: this.weaponSkins }); this.held.attachTo(this.scene);
       const ca = new CharacterAnimator(obj, clips); ca.withPose('fire', () => this.held.calibrate()); ca.dispose();
@@ -107,11 +107,10 @@ export class CharacterPreview {
     if (weapon !== this.weapon) {
       this.weapon = weapon; this.held.set(weapon); this.held.snap = true;
       this.mixer.stopAllAction();
-      const knife = weapon === 'knife' || weapon === 'karambit' || weapon === 'faca2';
-      // pose de vitrine: sala = arma erguida (mira); menu = parado, arma na altura da cintura; faca: pose da faca
-      const p = knife ? 'knife_idle' : this.pose;
+      // pose de vitrine: sala = arma erguida (mira); menu = parado, arma na altura da cintura
+      const p = this.pose;
       const base = this.mixer.clipAction(this.clips[p === 'fire' ? 'idle' : p] || this.clips.idle); base.play();
-      if (!knife && p === 'fire' && this.clips.fire) { const o = this.mixer.clipAction(upperOnly(this.clips.fire)); o.setEffectiveWeight(OVER); o.play(); o.time = o.getClip().duration * .999; o.timeScale = 0; }
+      if (p === 'fire' && this.clips.fire) { const o = this.mixer.clipAction(upperOnly(this.clips.fire)); o.setEffectiveWeight(OVER); o.play(); o.time = o.getClip().duration * .999; o.timeScale = 0; }
       this.held.scene = p;
     }
   }

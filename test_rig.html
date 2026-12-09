@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>rig test</title>
+<style>html,body{margin:0;height:100%;background:#151a20;overflow:hidden}canvas{display:block}#err{position:fixed;left:8px;top:8px;color:#ff7b7b;font:12px monospace;white-space:pre-wrap}</style>
+<script type="importmap">{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}</script></head><body><div id="err"></div>
+<script type="module">
+window.__errors = [];
+addEventListener('error', e => { window.__errors.push(String(e.message)); document.getElementById('err').textContent = window.__errors.join('\n'); });
+const origWarn = console.warn; console.warn = (...a) => { window.__errors.push('WARN ' + a.join(' ')); origWarn(...a); };
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a2026);
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .01, 100);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 2.2));
+const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(3, 6, 5); scene.add(d);
+scene.add(new THREE.GridHelper(14, 14, 0x88aaff, 0x334455));
+const params = new URLSearchParams(location.search);
+const clip = params.get('clip') || 'idle';
+const files = [
+  ['man', '/assets/characters/game/man_game_anim.glb'],
+  ['grim', '/assets/zombies/game/zombie_grim.glb'],
+  ['hazmat', '/assets/zombies/game/zombie_hazmat.glb'],
+  ['pxltiger', '/assets/zombies/game/zombie_pxltiger.glb'],
+  ['scream', '/assets/zombies/game/zombie_scream.glb']
+];
+const loader = new GLTFLoader(); const out = [];
+const mixes = [];
+let x = -4.6;
+for (const [id, file] of files) {
+  try {
+    const g = await loader.loadAsync(file);
+    const o = g.scene; o.position.x = x; scene.add(o); o.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(o); const sz = box.getSize(new THREE.Vector3());
+    out.push({ id, min: box.min.toArray().map(v => +v.toFixed(3)), max: box.max.toArray().map(v => +v.toFixed(3)), size: sz.toArray().map(v => +v.toFixed(3)), clips: g.animations.map(a => a.name) });
+    const mixer = new THREE.AnimationMixer(o); mixes.push(mixer);
+    const pick = g.animations.find(a => a.name === clip) || g.animations.find(a => /idle/i.test(a.name)) || g.animations[0];
+    if (pick) { const a = mixer.clipAction(pick); a.play(); a.time = Math.min(pick.duration * .5, pick.duration - .001); mixer.update(0); out[out.length - 1].playing = pick.name; }
+    x += 2.3;
+  } catch (e) { out.push({ id, error: String(e.message || e) }); }
+}
+window.__result = out;
+cam.position.set(0, 2.2, 9.5); cam.lookAt(0, .95, 0);
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), .05); for (const m of mixes) m.update(dt); renderer.render(scene, cam); });
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+</script></body></html>

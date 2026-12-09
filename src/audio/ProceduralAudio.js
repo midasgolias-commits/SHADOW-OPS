@@ -142,6 +142,8 @@ export class ProceduralAudio {
       case 'ui': this._tone(out, t, { f: 880, fEnd: 1320, dur: .08, gain: .25 }); break;
       case 'beep': this._tone(out, t, { f: 1800, dur: .07, type: 'square', gain: .25 }); break;
       case 'hit': this._tone(out, t, { f: 1500, fEnd: 900, dur: .04, gain: .3 }); break;
+      case 'zombie': this._noise(out, t, { dur: .55, f: 420, fEnd: 110, type: 'lowpass', gain: .55 }); this._tone(out, t, { f: 92, fEnd: 52, dur: .5, gain: .35 }); break;
+      case 'z_hit': this._noise(out, t, { dur: .12, f: 520, fEnd: 160, type: 'lowpass', gain: .45 }); this._tone(out, t, { f: 130, fEnd: 70, dur: .1, gain: .3 }); break;
       case 'explosion': this._noise(out, t, { dur: 1.8, f: 900, fEnd: 70, gain: 1.6 }); this._tone(out, t, { f: 65, fEnd: 24, dur: 1.4, gain: 1.4 }); break;
     }
   }

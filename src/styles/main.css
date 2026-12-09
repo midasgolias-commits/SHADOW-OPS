@@ -1,7 +1,7 @@
 :root{--bg:#0d1114;--panel:#161c20;--line:#2b353b;--txt:#e6e9e4;--mut:#8b979c;--att:#d9482b;--def:#3d8bd9;--acc:#c9b458;--ui:"Bahnschrift","Segoe UI Semibold","Roboto Condensed","Arial Narrow",system-ui,sans-serif}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:var(--txt);font-family:var(--ui);overflow:hidden}
-#view,#view canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#view,#view canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .hidden{display:none!important}
 .screen{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px;background:radial-gradient(ellipse at 50% 20%,#1b2429 0,#0d1114 70%)}
 h1{margin:0;font-size:clamp(44px,8vw,96px);letter-spacing:.12em;font-weight:700;line-height:1;background:linear-gradient(90deg,var(--att) 0 50%,var(--def) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -32,6 +32,7 @@ output{color:var(--txt)}
 #hudInfo{position:absolute;right:28px;bottom:24px;font-size:18px;color:var(--acc);text-align:right}
 #hudFps{position:absolute;right:12px;top:10px;font-size:13px;color:var(--mut)}
 #hudNote{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:13px;color:var(--mut)}
+#orbitHint{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);padding:6px 13px;border:1px solid rgba(217,180,74,.55);background:rgba(8,12,15,.72);color:#f1dc93;font:600 11px/1 Oswald,var(--ui);letter-spacing:.12em;white-space:nowrap;pointer-events:none}
 #err{position:fixed;left:12px;right:12px;bottom:12px;z-index:99;background:#4a1410;border:1px solid var(--att);padding:12px;white-space:pre-wrap;font-size:14px}
 @media(max-width:900px){.modes{grid-template-columns:1fr}.screen{overflow:auto;justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

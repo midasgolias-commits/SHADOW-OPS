@@ -1,8 +1,12 @@
 # SHADOW OPS: guia para continuar em outra conversa
 
+> **06/12/2026 — FAVELA revisão J (pós-parecer I, não publicada, aguardando crítico/testador):** mapa J5 com céu encoberto frio, costa oeste em 3 fileiras de casas, montanha NW subdividida, barrancos e vegetação; 25 vistas em `views_J/`. O GLB servido agora é **byte a byte o do snapshot**: `assets/maps/favela.glb` = `favela_test.glb` = SHA-256 `6755841A0158726F90DA3A634ED6F7F0B706B65B8AB9FDB9D547E522208BB911` (**39.253.408 B, 301.560 tris, 96 draws**); QA **36 PASS / 0 WARN / 0 FAIL**; **2.948 colliders**; 15 casas. A J fechou os cinco bloqueadores da I: **hitmarker visível**, **3 decals legíveis**, **recuo de 0,0165 rad (~15 px)**, **faca na mão + golpe procedural**, **ADS com mira holográfica centrada**. Evidências em `renders/favela/anim_J/`, `chars_J/`, `throw_J/`, `throw_urban_J/`, `grenade_J/`, `orbit_J/`, `feedback_J/`; snapshot `renders/favela/critique_J/`. Parecer/testes a produzir: `docs/favela/CRITICA-2026-12-06-J.md` e `docs/favela/TESTES-2026-12-06-J.md`.
+>
+> **06/12/2026 — FAVELA revisão I (pós-parecer H, não publicada, aguardando crítico/testador):** quarteirão 200 × 155 m, 15 casas, 70/70 portas livres, beco com 6 lances de 8 degraus, praça, mirante e platô. A I corrigiu céu, praça/fonte, Cristo, rua a leste, vegetação, colunas e o 5º spawn; refez a colisão da câmera orbital e o close da granada no ar. GLB **38,5 MB, 317.802 tris / 96 draw calls**, QA **36 PASS / 0 WARN / 0 FAIL**; 2.917 colliders. Evidências em `renders/favela/views_I/`, `anim_I/`, `chars_I/`, `throw_I/`, `throw_urban_I/`, `grenade_I/`, `orbit_I/`, `feedback_I/` e snapshot `renders/favela/critique_I/` (254 arquivos indexados); parecer em `docs/favela/CRITICA-2026-12-06-I.md`.
+
 > **ANTES DE TUDO: leia `PROXIMA-SESSAO.md`** — regras combinadas com o dono, estado atual e o trabalho em andamento (mapa FAVELA novo, NÃO publicado).
 
-Leia isto primeiro, depois o `PROGRESSO.md`. Atualizado em 13/11/2026 (mapa FAVELA removido; MODO FAVELA continua nos outros mapas).
+Leia isto primeiro, depois o `PROGRESSO.md`. Atualizado em 06/12/2026 (mapa FAVELA novo em revisão J, não publicado).
 
 ## 1. O projeto em uma frase
 Tiro tático em **3ª pessoa** no navegador (Three.js 0.160 por CDN, módulos ES, sem build). Jogador = **Izzy**; bots = guarda de máscara;
@@ -46,8 +50,17 @@ mude `CeleiroMap.js` e rode o gerador. Depois rode `node tools/check-celeiro-spa
 (andável, alcançável do centro e folga ≥ 2 m) e cole os valores em `MapData.js`.
 Obs.: o Gerador lê o Three.js de `C:\Users\Coutinho\Desktop\mapa vagao\three\build\three.module.js` (ajuste `THREE_URL` se mover a pasta).
 
-## 5.2 Mapa FAVELA
-Removido em 13/11 a pedido do dono (FavelaMap.js, FavelaData.js, assets/maps/favela e tools/check-favela-spawns.mjs apagados). Está no histórico do git (commits 79a429d e daa5232) se um dia for refeito.
+## 5.2 Mapa FAVELA (novo, revisão I)
+O mapa antigo (Unreal/PUBG) foi apagado; o novo é gerado por código no Blender:
+- Build: `FAVELA_NORENDER=1 blender --background --factory-startup --python tools/favela/build_map.py`; o blend fica em `renders/favela/favela_test.blend`.
+- Dados de jogo: `python tools/favela/export_game.py` (gera `src/world/FavelaData.js` e **copia o GLB I10 para `assets/maps/favela.glb`**; não editar à mão).
+- QA: `python tools/favela/qa_blender.py` e `python tools/favela/audit_map.py`.
+- Renders: `blender --background --factory-startup --python tools/favela/render_views.py` (25 vistas 1600×900; `FAVELA_OUT`).
+- Evidência congelada: `renders/favela/critique_I/` (25 renders, GLB, QA, provas de jogo, fonte e MANIFEST).
+- Orçamento I10: **38,5 MB / 317.802 tris / 96 draws / 96 materiais / 198 nós**; 2.917 colliders; 15 casas; QA 36 PASS; audit `doors: 70`, `doors_declared: 68`.
+- **Cuidado:** em 06/12 o `assets/maps/favela.glb` servido ainda era o **G** (SHA `292078EA…`, 40.728.904 B), apesar dos relatórios H. O I recopiou o test GLB e conferiu: SHA-256 `E1F5750C18520B27822729D6918ADC47018EEE3CD08EC8CD90D8FDF98F2841BA` em `favela.glb` e `favela_test.glb`.
+- Câmera orbital: o zoom livre vai de 1,35 a 6 m; perto de uma parede a colisão **encolhe abaixo de 1,35 m** (0,90 m no teste) para não atravessar o tijolo.
+- Parecer: `docs/favela/CRITICA-2026-12-06-I.md`; testes: `docs/favela/TESTES-2026-12-06-I.md`. Só publicar com média ≥ 8,5, nenhuma categoria < 8 e nenhum bloqueador.
 
 ## 6. Pontos que precisam de olhar humano
 - Posição da faca na mão e aparência das armas em movimento (corrida/recarga).

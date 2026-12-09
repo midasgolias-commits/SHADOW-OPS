@@ -4,6 +4,7 @@ import { buildBody, rayBody, EYE } from './BotBody.js';
 import { IDEAL } from './BotConfig.js';
 import { CharacterAnimator } from '../player/CharacterAnimator.js';
 import { HeldWeapon } from '../weapons/WeaponModels.js';
+import { blobShadow } from '../world/BlobShadow.js';
 
 const R = .35, H = 1.8, TAU = Math.PI * 2;
 const wrap = a => a - Math.round(a / TAU) * TAU;
@@ -20,14 +21,20 @@ const fwd = (yaw, pitch) => ({ x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(
 export class Bot {
   constructor(mgr, info, diff, wid, color) {
     this.mgr = mgr; this.id = info.id; this.name = info.name; this.team = info.team; this.slot = info.slot; this.agent = info.agent;
-    this.isPlayer = false; this.diff = diff; this.wid = wid; this.w = WEAPONS[wid]; this.ideal = IDEAL[wid] ?? 20;
+    this.isPlayer = false; this.diff = diff; this.wid = wid; this.w = WEAPONS[wid] || null; this.ideal = IDEAL[wid] ?? 20;
+    this.zombie = !!info.zombie;
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.height = H;
-    if (mgr.assets?.ready) {   // modelo 3D do bot (Mixamo) com as mesmas animações do jogador
-      const { obj, clips } = mgr.assets.instance('bot'); obj.scale.setScalar(.01);
+    this.skin = info.skin || 'bot';
+    if (mgr.assets?.ready) {   // modelo 3D do bot (Mixamo ou soldado tático) com as mesmas animações do jogador
+      const skin = this.skin;
+      const { obj, clips } = mgr.assets.instance(skin); obj.scale.setScalar(mgr.assets.modelScale(skin));
       this.body = { group: obj, model: true }; this.anim = new CharacterAnimator(obj, clips);
-      this.held = new HeldWeapon(obj, mgr.assets.weapons, 'bot'); this.held.attachTo(mgr.scene); this.held.set(wid);
-      this.anim.withPose('fire', () => this.held.calibrate());
+      if (!this.zombie) {   // zumbi não usa arma: só o próprio corpo e as animações dele
+        this.held = new HeldWeapon(obj, mgr.assets.weapons, skin); this.held.attachTo(mgr.scene); this.held.set(wid);
+        this.anim.withPose('fire', () => this.held.calibrate());
+      }
     } else this.body = buildBody(mgr.kit, color);   // sem modelos (testes em Node): boneco de caixas
+    this.body.group.add(blobShadow(1.1, .36));   // contato no chão (o shadow map não pega o pé)
     mgr.scene.add(this.body.group); this.body.group.visible = false;
     this.alive = false; this.enemies = []; this.site = null; this.respawnAt = 0; this.t = 0; this.eye = { x: 0, y: 0, z: 0 };
   }
@@ -36,7 +43,10 @@ export class Bot {
   spawn(p, yaw) {
     this.pos.set(p.x, p.y || 0, p.z); this.vel.set(0, 0, 0);   // y: piso do ponto nos mapas de morro
     this.yaw = yaw ?? rnd(-Math.PI, Math.PI); this.pitch = 0; this.wantYaw = this.yaw; this.wantPitch = 0;
-    this.hp = 100; this.alive = true; this.deadT = 0; this.mag = this.w.mag; this.reloadT = 0; this.cool = rnd(0, .3);
+    this.hp = 100; this.alive = true; this.deadT = 0; this.mag = this.w?.mag || 0; this.reloadT = 0; this.cool = rnd(0, .3);
+    this.atkCool = rnd(0, .8); this.atkT = 0; this.hitT = 0;
+    // zumbis: uns andam devagar (clássicos), outros correm. A velocidade é sorteada por zumbi.
+    this.zSpeed = this.zombie ? (Math.random() < .28 ? rnd(1.5, 2.3) : rnd(2.7, 4.6)) : this.diff.speed;
     this.burstLeft = 0; this.burstPause = 0; this.burstN = 0; this.aimHead = false;
     this.state = 'roam'; this.path = null; this.pi = 0; this.idleT = rnd(.3, 1.2);
     this.target = null; this.seen = false; this.lastSeen = -9; this.last = null; this.trackT = 0; this.react = 0; this.seenT = 0;
@@ -50,6 +60,11 @@ export class Bot {
   takeDamage(n, src) {
     if (!this.alive) return { kill: false };
     this.hp -= n;
+    if (this.zombie) {
+      this.hitT = .26; this.mgr._zEvent?.('hit', this, { damage: n });
+      // levou tiro: vira para quem atirou e passa a perseguir (mesmo sem ter visto)
+      if (src.from?.alive && src.from !== this) { this.target = src.from; this.seen = true; this.lastSeen = this.t; this._enter('combat'); }
+    }
     if (src.from && src.from.alive !== false && src.from !== this) this._alert(src.from.pos);
     if (this.hp <= 0) { this.die(src); return { kill: true }; }
     return { kill: false };
@@ -67,10 +82,16 @@ export class Bot {
   update(dt) {
     this.t += dt;
     if (!this.alive) { this._deadAnim(dt); return; }
+    if (this.zombie && this.mgr.passive) {   // CAMPO DE TESTES: zumbis passivos (dá para chegar perto e ver as animações)
+      this.wishX = this.wishZ = 0; this._lookAround(dt);
+      this.vel.x *= .8; this.vel.z *= .8; this._move(dt); this._animate(dt); return;
+    }
     this._perceive(dt);
     this.wishX = this.wishZ = 0;
     if (this.seen) this.trackT += dt;
     if (this.state === 'combat') this._combat(dt); else if (this.state === 'search') this._search(dt); else this._roam(dt);
+    if (this.hitT > 0) { this.hitT -= dt; this.wishX *= .15; this.wishZ *= .15; }   // tranco ao levar tiro
+    if (this.atkT > 0) { this.atkT -= dt; if (this.atkT <= 0) this._zHit(); }
     this._stuck(dt);
     this._move(dt);
     this._weapon(dt);
@@ -95,7 +116,7 @@ export class Bot {
     }
     if (best) {
       const fresh = !this.seen && this.t - this.lastSeen > 1.5;          // contato novo: precisa de tempo de reação
-      if (fresh) { this.seenT = this.t; this.react = rnd(d.react[0], d.react[1]); this.trackT = 0; }
+      if (fresh) { this.seenT = this.t; this.react = rnd(d.react[0], d.react[1]); this.trackT = 0; if (this.zombie) this.mgr._zEvent?.('saw', this); }
       if (this.target !== best) { if (!fresh) this.trackT = 0; this.target = best; this.aimHead = Math.random() < d.hs; }
       this.seen = true; this.lastSeen = this.t; this.last = { x: best.pos.x, z: best.pos.z };
       if (this.state !== 'combat') this._enter('combat');
@@ -126,6 +147,7 @@ export class Bot {
     const e = this.target;
     if (!e || !e.alive) { this.target = null; this._enter('roam'); this.idleT = .3; return; }
     if (!this.seen && this.t - this.lastSeen > .8) { this._enter('search'); return; }
+    if (this.zombie) { this._zCombat(dt, e); return; }
     const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, dist = Math.max(.01, Math.hypot(dx, dz)), ux = dx / dist, uz = dz / dist;
     const ay = e.pos.y + (this.aimHead ? e.height - .12 : e.height * .62);
     this.wantYaw = Math.atan2(-dx, -dz); this.wantPitch = Math.atan2(ay - (this.pos.y + EYE), dist);
@@ -143,6 +165,32 @@ export class Bot {
     } else if (!still && this.doStrafe) {                // distância boa: gingado
       this.path = null; this.speedScale = .55; this.wishX = -uz * this.strafeDir; this.wishZ = ux * this.strafeDir;
     } else this.path = null;
+  }
+
+  /* ---------- zumbi: persegue e ataca corpo a corpo ---------- */
+  _zCombat(dt, e) {
+    const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, dist = Math.max(.01, Math.hypot(dx, dz)), ux = dx / dist, uz = dz / dist;
+    this.wantYaw = Math.atan2(-dx, -dz); this.wantPitch = 0;
+    this.speedScale = dist > 8 ? 1 : dist > 3 ? .92 : .8;
+    if (dist > 1.75) {
+      this.repathT -= dt;
+      if (this.repathT <= 0 && this.mgr.budget > 0 && dist > 4) { this.mgr.budget--; this.path = this.mgr.nav.findPath(this.pos, e.pos); this.pi = 0; this.repathT = 1.2; }
+      if (this.path && this._follow()) { /* caminho */ } else { this.wishX = ux; this.wishZ = uz; }
+    } else {
+      this.path = null;
+      if (this.atkCool <= 0 && Math.abs(wrap(this.wantYaw - this.yaw)) < .85) this._zAttack();
+    }
+  }
+  _zAttack() {
+    this.atkCool = rnd(1.35, 2.0); this.atkT = .34;
+    this.anim?.fire(false);   // clipe Attack do PRÓPRIO zumbi
+    this.mgr._zEvent?.('swing', this);
+  }
+  _zHit() {
+    const e = this.target; if (!e?.alive) return;
+    const d = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
+    if (d > 2.2) return;
+    this.mgr.zombieHit(this, e);
   }
 
   _lookAround(dt, sweep = null) {
@@ -179,7 +227,7 @@ export class Bot {
 
   /* ---------- física ---------- */
   _move(dt) {
-    const sp = this.diff.speed * this.speedScale; let wx = this.wishX * sp, wz = this.wishZ * sp;
+    const sp = (this.zombie ? this.zSpeed : this.diff.speed) * this.speedScale; let wx = this.wishX * sp, wz = this.wishZ * sp;
     for (const o of this.mgr.actors) {                     // separação: não ficar dentro dos outros
       if (o === this || !o.alive) continue;
       const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, d2 = dx * dx + dz * dz;
@@ -200,6 +248,7 @@ export class Bot {
 
   /* ---------- arma ---------- */
   _weapon(dt) {
+    if (this.zombie) return;   // zumbi ataca no _zCombat (sem arma)
     const w = this.w;
     if (this.cool > 0) this.cool -= dt;
     if (this.burstPause > 0) this.burstPause -= dt;
@@ -238,10 +287,10 @@ export class Bot {
     if (b.model) {   // modelo animado: velocidade no referencial do corpo escolhe a animação (8 direções)
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       // em combate segura a pose de mira e gira o corpo até o cano apontar para o alvo (igual ao jogador)
-      if (this.state === 'combat' && this.seen && this.reloadT <= 0) this.anim.aimHold(false);
+      if (!this.zombie && this.state === 'combat' && this.seen && this.reloadT <= 0) this.anim.aimHold(false);
       this.aimFix ??= { yaw: 0, pitch: 0 };
-      const fix = this.aimFix, aimPose = this.anim.aiming;
-      if (aimPose) {
+      const fix = this.aimFix, aimPose = !this.zombie && this.anim.aiming;
+      if (aimPose && this.held) {
         const e = this.held.aimError(this.yaw, this.pitch);
         const dz = v => Math.abs(v) < .035 ? 0 : v - Math.sign(v) * .035;
         if (e) { e.yaw = dz(e.yaw); e.pitch = dz(e.pitch); const k = Math.min(1, dt * 10); fix.yaw = Math.max(-1.3, Math.min(1.3, fix.yaw + Math.max(-.6, Math.min(.6, e.yaw)) * k)); fix.pitch = Math.max(-.8, Math.min(.8, fix.pitch + Math.max(-.5, Math.min(.5, e.pitch)) * k * .7)); }
@@ -249,7 +298,8 @@ export class Bot {
       b.group.position.copy(this.pos); b.group.rotation.y = this.yaw + Math.PI + fix.yaw;
       this.anim.update(dt, { speed: sp, fwd: -sy * this.vel.x - cy * this.vel.z, side: cy * this.vel.x - sy * this.vel.z,
         crouch: false, air: !this.grounded, melee: false, pistol: WEAPONS[this.wid]?.kind === 'Pistola', dead: false, pitch: aimPose ? fix.pitch : 0 });
-      this.held.scene = this.anim.scene; this.held.update(true, null, dt); this.held.leftHandIK(this.reloadT <= 0, dt); return;
+      if (this.held) { this.held.scene = this.anim.scene; this.held.update(true, null, dt); this.held.leftHandIK(this.reloadT <= 0, dt); }
+      return;
     }
     this.phase += sp * dt * 2.3; const sw = Math.sin(this.phase) * Math.min(sp / 4, 1) * .8;
     b.legL.rotation.x = sw; b.legR.rotation.x = -sw;
@@ -260,7 +310,7 @@ export class Bot {
   }
   _deadAnim(dt) {
     this.deadT += dt; const g = this.body.group;
-    if (this.body.model) { this.anim.update(dt, { dead: true }); this.held.update(this.deadT < .4); if (this.deadT > 6) g.visible = false; return; }
+    if (this.body.model) { this.anim.update(dt, { dead: true }); this.held?.update(this.deadT < .4); if (this.deadT > 6) g.visible = false; return; }
     const k = Math.min(this.deadT / .45, 1);
     g.rotation.x = k * 1.5; g.position.set(this.pos.x, this.pos.y + .1 * k, this.pos.z);
     if (this.deadT > 6) g.visible = false;

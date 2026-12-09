@@ -1,6 +1,6 @@
 import { BodyKit, rayBody } from './BotBody.js';
 import { Bot } from './Bot.js';
-import { DIFFS, AGENT_COLOR, TEAM_COLOR, NOISE, pickWeapon } from './BotConfig.js';
+import { DIFFS, AGENT_COLOR, TEAM_COLOR, NOISE, ZOMBIE_DIFF, ZOMBIE_KINDS, ZOMBIE_NAMES, pickWeapon } from './BotConfig.js';
 
 const TAU = Math.PI * 2;
 const wrap = a => a - Math.round(a / TAU) * TAU;
@@ -41,8 +41,10 @@ export class BotManager {
     Object.assign(this, { scene: o.scene, world: o.world, nav: o.nav, map: o.map, player: o.player, weapons: o.weapons,
       audio: o.audio, camera: o.camera, hooks: o.hooks || {}, cfg: o.cfg, cb: { onPlayerDeath: o.onPlayerDeath }, assets: o.assets || null });
     this.mode = o.cfg.mode; this.fx = o.weapons?.fx; this.kit = new BodyKit(); this.t = 0; this.budget = 0;
-    this.respawnDelay = o.respawnDelay !== undefined ? o.respawnDelay : (this.mode === 'deathmatch' ? 3 : null);
-    this.diff = DIFFS[o.cfg.diff] || DIFFS.normal;
+    this.zombieMode = this.mode === 'dayz' || this.mode === 'test';
+    this.passive = this.mode === 'test'; this.zombieDamage = 1;   // CAMPO DE TESTES: começa passivo (lab); DAY Z: agressivo
+    this.respawnDelay = o.respawnDelay !== undefined ? o.respawnDelay : (this.zombieMode ? 9 : this.mode === 'deathmatch' ? 3 : null);
+    this.diff = this.zombieMode ? ZOMBIE_DIFF : (DIFFS[o.cfg.diff] || DIFFS.normal);
     this.sites = Object.fromEntries(o.map.sites.map(s => [s.id, s]));
     this.me = new PlayerActor(this, o.player, o.cfg.me);
     this.bots = []; this.scores = { player: { name: this.me.name, team: this.me.team, kills: 0, deaths: 0 } };
@@ -50,8 +52,12 @@ export class BotManager {
     for (const p of o.cfg.players || []) {
       if (!p.bot) continue;
       const color = this.mode === 'competitive' ? TEAM_COLOR[p.team] : (AGENT_COLOR[p.agent] ?? 0x888888);
-      const b = new Bot(this, { id: `${p.team}${p.slot}`, name: p.name, team: p.team, slot: p.slot, agent: p.agent }, this.diff, pickWeapon(this.mode), color);
-      this.bots.push(b); this.scores[b.id] = { name: b.name, team: b.team, kills: 0, deaths: 0 };
+      // Todos os bots são ZUMBIS: cada um usa o próprio rig e as próprias animações (Idle/Walk/Run/Attack/Death).
+      // No DAY Z / CAMPO DE TESTES eles não usam arma: perseguem e atacam corpo a corpo.
+      const skin = p.skin || ZOMBIE_KINDS[Math.abs((p.slot || 0) + (this.bots.length)) % ZOMBIE_KINDS.length];
+      const team = this.zombieMode ? 'zombie' : p.team;   // zumbis não brigam entre si: só com o jogador
+      const b = new Bot(this, { id: `${team}${p.slot}`, name: p.name, team, slot: p.slot, agent: p.agent, skin, zombie: this.zombieMode }, this.diff, this.zombieMode ? null : pickWeapon(this.mode), color);
+      this.bots.push(b); this.scores[b.id] = { name: b.name, team, kills: 0, deaths: 0 };
     }
     this.actors = [this.me, ...this.bots];
     for (const b of this.bots) b.enemies = this.actors.filter(a => this.isEnemy(b, a));
@@ -100,6 +106,38 @@ export class BotManager {
   }
   spawnAll() { for (const b of this.bots) { const p = this.spawnPointFor(b); b.spawn(p, p.yaw); } }
   respawn(b) { const p = this.spawnPointFor(b); b.spawn(p, p.yaw); }
+
+  /* ---------- CAMPO DE TESTES / DAY Z ---------- */
+  /** Solta um zumbi extra (botão do painel de testes). kind: zombie_grim/hazmat/pxltiger/scream. */
+  addZombie(kind = null, pos = null) {
+    if (this.bots.length >= 28) return null;
+    const slot = this.bots.length, skin = kind || ZOMBIE_KINDS[slot % ZOMBIE_KINDS.length];
+    const b = new Bot(this, { id: `z${slot}_${Math.random().toString(36).slice(2, 6)}`, name: (ZOMBIE_NAMES[skin] || 'ZUMBI') + ' ' + (slot + 1),
+      team: 'zombie', slot, agent: slot, skin, zombie: true }, ZOMBIE_DIFF, null, 0x777777);
+    this.bots.push(b); this.actors.push(b);
+    b.enemies = this.actors.filter(a => this.isEnemy(b, a));
+    for (const o of this.bots) if (o !== b && !o.enemies.includes(b)) o.enemies.push(b);
+    this.scores[b.id] = { name: b.name, team: 'zombie', kills: 0, deaths: 0 };
+    const sp = pos || this.spawnPointFor(b);
+    b.spawn(sp, sp.yaw ?? Math.random() * Math.PI * 2);
+    this._zEvent('spawn', b);
+    return b;
+  }
+  /** Todos os zumbis morrem (mesmo efeito de um tiro, para tocar a morte). */
+  killAllZombies() {
+    for (const b of this.bots) if (b.alive) b.takeDamage(9999, { from: this.me, zone: 'body', weapon: 'teste', dist: 0 });
+  }
+  /** Zumbi atacou: aplica o dano no alvo (jogador) depois do tempo do golpe. */
+  zombieHit(b, target) {
+    if (!b.alive || !target?.alive) return;
+    const dmg = Math.max(1, Math.round(rnd(9, 17) * this.zombieDamage));
+    this._zEvent('attack', b, { damage: dmg });
+    this._audio(b.pos, 'zombie', .9);
+    target.receiveHit(dmg, { from: b, zone: 'body', weapon: 'zumbi', dist: Math.hypot(b.pos.x - target.pos.x, b.pos.z - target.pos.z) });
+  }
+  _zEvent(type, b, extra = {}) {
+    this.hooks.onZombie?.({ type, name: b?.name || 'ZUMBI', skin: b?.skin, hp: Math.max(0, Math.round(b?.hp || 0)), ...extra });
+  }
 
   /* ---------- ciclo ---------- */
   update(dt) {
@@ -168,6 +206,7 @@ export class BotManager {
     p.health = Math.max(0, p.health - n);
     const bearing = wrap(Math.atan2(-(src.from.pos.x - p.pos.x), -(src.from.pos.z - p.pos.z)) - p.yaw);
     this.hooks.onDamage?.({ damage: n, angle: -bearing, from: src.from.name, health: p.health });
+    this.hooks.onZombie?.({ type: 'playerHit', name: src.from.name, damage: n, hp: Math.round(p.health) });
     if (p.health > 0) return { kill: false };
     this._score(src.from.id, 'kills'); this._score('player', 'deaths');
     this.hooks.onKill?.({ killer: src.from.name, victim: this.me.name, killerTeam: src.from.team, victimTeam: this.me.team,
@@ -178,6 +217,7 @@ export class BotManager {
   botKilled(b, src) {
     b.respawnAt = this.t + (this.respawnDelay ?? 1e9);
     const k = src.from; if (k) this._score(k.id, 'kills'); this._score(b.id, 'deaths');
+    if (b.zombie) this._zEvent('death', b, { by: k?.name || '?', head: src.zone === 'head' });
     this.hooks.onKill?.({ killer: k?.name || '?', victim: b.name, killerTeam: k?.team, victimTeam: b.team, weapon: src.weapon,
       head: src.zone === 'head', killerIsMe: !!k?.isPlayer, victimIsMe: false });
   }

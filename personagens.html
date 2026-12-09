@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>SHADOW OPS — Personagens jogáveis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; }
+  body { font-family: "Inter", system-ui, sans-serif; color: #e8edf2; }
+  #view { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  .top { position: fixed; top: 22px; left: 26px; z-index: 5; pointer-events: none; }
+  .top h1 { margin: 0; font-family: "Oswald", sans-serif; font-size: 25px; letter-spacing: .14em; color: #f2f5f8; }
+  .top p { margin: 6px 0 0; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: #7f8b99; }
+
+  .credits { position: fixed; top: 22px; right: 26px; z-index: 5; text-align: right; font-size: 11px; line-height: 1.7; color: #63707f; pointer-events: none; }
+  .credits b { color: #9aa7b5; font-weight: 500; }
+  .credits span { color: #7d6a3a; }
+
+  .panel { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 6;
+    width: min(980px, calc(100vw - 32px)); background: rgba(12,15,20,.82); border: 1px solid rgba(255,255,255,.07);
+    border-radius: 14px; padding: 12px 14px 10px; backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row + .row { margin-top: 9px; }
+  button { appearance: none; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.04);
+    color: #c9d3dd; font: 500 12px/1 "Inter", sans-serif; letter-spacing: .02em; padding: 9px 13px; border-radius: 8px; cursor: pointer; transition: .16s; }
+  button:hover { background: rgba(255,255,255,.09); color: #fff; border-color: rgba(255,255,255,.16); }
+  button.on { background: #d8b45a; border-color: #d8b45a; color: #171307; box-shadow: 0 0 18px rgba(216,180,90,.28); }
+  button.anim { padding: 8px 11px; font-size: 11.5px; }
+  .sep { width: 1px; height: 22px; background: rgba(255,255,255,.08); margin: 0 4px; }
+  .spacer { flex: 1; }
+  .status { font-size: 11px; color: #7f8b99; letter-spacing: .05em; }
+  .status b { color: #d8b45a; font-weight: 600; }
+  .hint { font-size: 11px; color: #5f6b79; letter-spacing: .04em; }
+
+  #loading { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: #07090c; gap: 18px; transition: opacity .5s; }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  .bar { width: 280px; height: 3px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: #d8b45a; transition: width .25s; }
+  #loadtext { margin: 0; font: 500 12px/1 "Inter", sans-serif; letter-spacing: .18em; text-transform: uppercase; color: #7f8b99; }
+
+  @media (max-width: 760px) {
+    .credits { display: none; }
+    .panel { bottom: 10px; padding: 9px; }
+    button { padding: 8px 9px; font-size: 11px; }
+    button.anim { padding: 7px 8px; font-size: 10.5px; }
+    .hint { display: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+
+<header class="top">
+  <h1>PERSONAGENS JOGÁVEIS</h1>
+  <p>modelos do sketchfab · 10 animações em terceira pessoa</p>
+</header>
+
+<div class="credits">
+  <b>BlakkMato</b> · Man base mesh<br>
+  <b>ChamberSu</b> · the Underwear of Ray<br>
+  <span>CC BY 4.0 · uso comercial permitido</span><br>
+  rig e animações por SHADOW OPS
+</div>
+
+<section class="panel">
+  <div class="row">
+    <button data-show="both" class="on">Os dois</button>
+    <button data-show="man">Homem</button>
+    <button data-show="ray">Ray</button>
+    <span class="sep"></span>
+    <button id="spin" class="on">Girar</button>
+    <span class="spacer"></span>
+    <span class="status" id="stats">—</span>
+  </div>
+  <div class="row" id="anims"></div>
+  <div class="row">
+    <span class="hint">arraste para girar · roda do mouse para aproximar · clique numa animação</span>
+  </div>
+</section>
+
+<div id="loading">
+  <div class="bar"><i id="loadbar"></i></div>
+  <p id="loadtext">Carregando personagens…</p>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const FILES = {
+  man: 'assets/characters/game/player_man.glb',
+  ray: 'assets/characters/game/player_ray.glb'
+};
+const H = { man: 1.8452, ray: 1.6177 };
+
+// [nome no GLB, rótulo, repete?]
+const CLIPS = [
+  ['Idle', 'Parado', true],
+  ['Walk', 'Andar', true],
+  ['Run', 'Correr', true],
+  ['Sprint', 'Sprint', true],
+  ['Sneak', 'Furtivo', true],
+  ['CombatIdle', 'Combate', true],
+  ['Damaged', 'Dano', false],
+  ['FistFight', 'Soco', false],
+  ['HighKick', 'Chute', false],
+  ['KnockOut', 'Nocaute', false]
+];
+
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x080a0d);
+scene.fog = new THREE.Fog(0x080a0d, 14, 34);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.05, 100);
+camera.position.set(0, 1.55, 5.2);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.95, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.enablePan = false;
+controls.minDistance = 1.4;
+controls.maxDistance = 9;
+controls.minPolarAngle = 0.15;
+controls.maxPolarAngle = 1.55;
+controls.update();
+
+const hemi = new THREE.HemisphereLight(0xa9c2dd, 0x1a2028, 0.9);
+scene.add(hemi);
+const key = new THREE.SpotLight(0xfff6e8, 320, 30, 0.62, 0.55, 1.35);
+key.position.set(-4, 6.2, 5);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.02;
+key.target.position.set(0, 1, 0);
+scene.add(key, key.target);
+const rim = new THREE.SpotLight(0x9fc7ff, 160, 30, 0.65, 0.65, 1.25);
+rim.position.set(4.2, 4.8, -4.6);
+rim.target.position.set(0, 1.05, 0);
+scene.add(rim, rim.target);
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(10, 64),
+  new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.92, metalness: 0.05 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const loader = new GLTFLoader();
+const models = {};
+let show = 'both', spin = true;
+const roster = [];
+
+function load(key) {
+  return new Promise((resolve, reject) => {
+    loader.load(FILES[key], gltf => {
+      const root = gltf.scene;
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const s = H[key] / (size.y || 1);
+      root.scale.setScalar(s);
+      root.updateMatrixWorld(true);
+      const b2 = new THREE.Box3().setFromObject(root);
+      root.position.set(-(b2.min.x + b2.max.x) / 2, -b2.min.y, -(b2.min.z + b2.max.z) / 2);
+
+      let tris = 0;
+      const mats = new Set();
+      root.traverse(o => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+          o.frustumCulled = false;
+          const g = o.geometry;
+          if (g && g.index) tris += g.index.count / 3;
+          else if (g && g.attributes.position) tris += g.attributes.position.count / 3;
+          const arr = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of arr) if (m) mats.add(m.name);
+        }
+      });
+
+      const holder = new THREE.Group();
+      holder.add(root);
+      scene.add(holder);
+
+      const mixer = new THREE.AnimationMixer(root);
+      const actions = {};
+      for (const clip of gltf.animations) {
+        const a = mixer.clipAction(clip);
+        a.clampWhenFinished = clip.name !== 'Idle';
+        actions[clip.name] = a;
+      }
+      const missing = CLIPS.filter(([n]) => !actions[n]).map(([n]) => n);
+      if (missing.length) console.warn('faltando animações em ' + key + ':', missing);
+
+      mixer.addEventListener('finished', e => {
+        const name = e.action.getClip().name;
+        const def = CLIPS.find(c => c[0] === name);
+        if (def && !def[2]) play(key, 'Idle', 0.25);
+      });
+
+      models[key] = { holder, root, tris, mats: [...mats], mixer, actions, clips: gltf.animations.map(c => c.name).sort() };
+      roster.push(key);
+      resolve();
+    }, xhr => {
+      if (xhr.total) {
+        const pct = Math.round(xhr.loaded / xhr.total * 100);
+        document.getElementById('loadbar').style.width = pct + '%';
+        document.getElementById('loadtext').textContent = `Carregando ${key === 'man' ? 'homem' : 'Ray'}… ${pct}%`;
+      }
+    }, reject);
+  });
+}
+
+function play(key, name, fade = 0.18) {
+  const m = models[key];
+  const next = m.actions[name];
+  if (!next) return;
+  const prev = m.current ? m.actions[m.current] : null;
+  m.current = name;
+  next.reset();
+  next.enabled = true;
+  next.setEffectiveWeight(1);
+  next.play();
+  if (prev && prev !== next) prev.crossFadeTo(next, fade, false);
+  else next.fadeIn(fade);
+}
+
+function playAll(name) {
+  for (const k of roster) play(k, name);
+  document.querySelectorAll('[data-clip]').forEach(b => b.classList.toggle('on', b.dataset.clip === name));
+}
+
+function layout() {
+  const off = { man: -0.78, ray: 0.78 };
+  for (const k of roster) {
+    const m = models[k];
+    m.holder.position.x = show === 'both' ? off[k] : 0;
+    m.holder.visible = show === 'both' || show === k;
+  }
+  const visible = roster.filter(k => show === 'both' || show === k);
+  const stats = visible.map(k => `${k === 'man' ? 'Homem' : 'Ray'}: ${(models[k].tris / 1000).toFixed(1)}k tris`).join(' · ');
+  document.getElementById('stats').textContent = stats || '—';
+  controls.target.set(0, show === 'both' ? 0.95 : (H[visible[0]] * 0.55), 0);
+  camera.position.set(show === 'both' ? 0 : 0.15, 1.55, show === 'both' ? 5.2 : 3.1);
+  controls.update();
+}
+
+const anims = document.getElementById('anims');
+for (const [name, label, loop] of CLIPS) {
+  const b = document.createElement('button');
+  b.className = 'anim' + (name === 'Idle' ? ' on' : '');
+  b.dataset.clip = name;
+  b.textContent = label;
+  b.title = name + (loop ? '' : ' (toque único)');
+  b.addEventListener('click', () => playAll(name));
+  anims.appendChild(b);
+}
+
+document.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {
+  show = b.dataset.show;
+  document.querySelectorAll('[data-show]').forEach(x => x.classList.toggle('on', x === b));
+  layout();
+}));
+document.getElementById('spin').addEventListener('click', e => {
+  spin = !spin;
+  e.currentTarget.classList.toggle('on', spin);
+});
+
+const clock = new THREE.Clock();
+let angle = 0;
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (spin) {
+    angle += dt * 0.22;
+    for (const k of roster) models[k].holder.rotation.y = angle;
+  }
+  for (const k of roster) models[k].mixer.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+Promise.all([load('man'), load('ray')]).then(() => {
+  layout();
+  playAll('Idle');
+  document.getElementById('loading').classList.add('hide');
+  setTimeout(() => document.getElementById('loading')?.remove(), 700);
+  window.__dbg = { scene, camera, controls, renderer, models, layout, playAll };
+  console.log('CLIPES', roster.map(k => k + ': ' + models[k].clips.join(', ')));
+  tick();
+}).catch(err => {
+  console.error(err);
+  document.getElementById('loadtext').textContent = 'Erro ao carregar: ' + (err?.message || err);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

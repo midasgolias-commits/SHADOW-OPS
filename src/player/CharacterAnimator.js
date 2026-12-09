@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AUTHORED } from '../core/AnimTable.js';
 import { sceneOf } from '../weapons/Grips.js';
+import { applyPose } from './Poses.js';
 
 /**
  * Anima um personagem Mixamo (Izzy ou bot) a partir do estado do jogo. Usado pelo jogador e pelos bots.
@@ -9,6 +10,13 @@ import { sceneOf } from '../weapons/Grips.js';
  * Tiro/recarga/golpe tocam só no tronco (por cima da locomoção) com peso alto.
  */
 const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)/, LOWER = /(Hips|Leg|Foot|Toe)/;
+/** ossos que o clipe de overlay anima (para a pose da locomoção não disputar o mesmo osso) */
+const OVER_BONES = new WeakMap();
+function overlayBones(clip) {
+  let s = OVER_BONES.get(clip);
+  if (!s) { s = new Set(clip.tracks.map(t => t.name.split('.')[0])); OVER_BONES.set(clip, s); }
+  return s;
+}
 // golpe de faca: os dedos da mão direita do clipe ficam ~90° fechados (punho sem cabo) e atravessavam o cabo — a mão ficava deformada.
 // Nesses clipes os dedos da mão direita NÃO vêm do golpe: ficam com a pegada da animação de baixo (faca andando), que segura o cabo.
 const KEEP_GRIP = /^knife_hit/, R_FINGERS = /RightHand(Thumb|Index|Middle|Ring|Pinky)/;
@@ -26,8 +34,10 @@ const FADE = .16;
 export class CharacterAnimator {
   constructor(obj, clips) {
     this.obj = obj; this.mixer = new THREE.AnimationMixer(obj); this.clips = clips; this.actions = {}; this.cur = null; this.curName = '';
-    this.up = {}; this.over = null; this.overT = 0; this.dead = false;
-    for (const k of ['fire', 'crouch_fire', 'reload', 'crouch_reload', 'knife_hit']) if (clips[k]) this.up[k] = this.mixer.clipAction(upperOnly(clips[k]));
+    this.up = {}; this.over = null; this.overT = 0; this.dead = false; this.pistolAiming = false;
+    for (const k of ['fire', 'crouch_fire', 'reload', 'crouch_reload', 'throw', 'pistol_fire', 'pistol_crouch_fire']) if (clips[k]) this.up[k] = this.mixer.clipAction(upperOnly(clips[k]));
+    // mira da pistola: só o tronco do idle da pistola por cima da locomoção (as pernas continuam andando/correndo)
+    if (clips.pistol_idle) this.up.pistol_aim = this.mixer.clipAction(upperOnly(clips.pistol_idle));
     this.spine = []; obj.traverse(n => { if (n.isBone && /Spine\d?$/.test(n.name)) this.spine.push(n); });
     this._q = new THREE.Quaternion(); this._p = new THREE.Quaternion(); this._ax = new THREE.Vector3(); this._wq = new THREE.Quaternion();
   }
@@ -61,23 +71,58 @@ export class CharacterAnimator {
     this.mixer.update(0); this.obj.updateMatrixWorld(true); fn();
     a.stop(); this.mixer.uncacheAction(clip); this.cur = null; this.curName = '';
   }
-  /** Tiro: toca o tranco e segura a pose de mira por ~1 s (a arma fica apontada para a frente). */
-  fire(crouch) { this._overlay(crouch && this.up.crouch_fire ? 'crouch_fire' : 'fire', undefined, 1.1); }
+  /** Tiro: toca o tranco e segura a pose de mira por ~1 s (a arma fica apontada para a frente).
+   *  pistol: usa o pacote da pistola (pistol_fire / tronco do pistol_idle) em vez da pose do fuzil. */
+  fire(crouch, pistol = false) {
+    if (pistol) {
+      // a pistola não tem clipe de tiro próprio: a pose de mira do pacote (braços à frente, duas mãos no cabo)
+      // segura a mira; a mão esquerda fecha no cabo pela IK da arma (hand2 da pistola)
+      this.pistolAiming = true;
+      if (crouch && this.up.pistol_crouch_fire) this._overlay('pistol_crouch_fire', undefined, 1.1);
+      else if (this.up.pistol_fire) this._overlay('pistol_fire', undefined, 1.1);
+      else if (this.up.pistol_aim) { this._overlay('pistol_aim', undefined, 1.1); this._freezeAim(); }
+      else this._overlay(crouch && this.up.crouch_fire ? 'crouch_fire' : 'fire', undefined, 1.1);
+      return;
+    }
+    this._overlay(crouch && this.up.crouch_fire ? 'crouch_fire' : 'fire', undefined, 1.1);
+  }
+  /** Faca: sem clipe próprio (as animações de faca saíram do jogo); o golpe é a arma varrendo.
+   *  Mantido como no-op para o dano local e o online continuarem funcionando. */
+  hit() {}
   /** Segura a pose de mira (usado na mira pela arma, botão direito). */
-  aimHold(crouch) { if (!this.aiming) this.fire(crouch); else this.overT = Math.max(this.overT, .3); }
+  aimHold(crouch, pistol = false) {
+    if (pistol) {
+      this.pistolAiming = true;
+      if (this.overName !== 'pistol_aim' && this.overName !== 'pistol_fire') {
+        this._overlay(this.up.pistol_aim ? 'pistol_aim' : (crouch && this.up.crouch_fire ? 'crouch_fire' : 'fire'), undefined, .35);
+        this._freezeAim();
+      } else this.overT = Math.max(this.overT, .3);
+      return;
+    }
+    if (!this.aiming) this.fire(crouch); else this.overT = Math.max(this.overT, .3);
+  }
   /** Cena atual para o ajuste da arma na mão (Lab de Armas): parado, andando, atirando, recarregando... */
   get scene() { return sceneOf(this.curName, this.over ? this.overName : ''); }
-  get aiming() { return !!this.over && (this.overName === 'fire' || this.overName === 'crouch_fire'); }
+  /** clipe cuja pose o Pose Lab está editando na tela: o overlay (mira/tiro) manda quando está ativo */
+  get poseName() { return this.overName || this.curName; }
+  get aiming() { return this.pistolAiming || (!!this.over && (this.overName === 'fire' || this.overName === 'crouch_fire')); }
   reload(sec, crouch) { this._overlay(crouch && this.up.crouch_reload ? 'crouch_reload' : 'reload', sec); }
-  hit() { this._overlay('knife_hit', .55); }
+  /** Arremesso de granada: tronco e braço direito por cima da locomoção (a granada sai na soltura, em Grenades). */
+  throwNade() { this._overlay('throw'); }
   cancelOverlay() { if (this.over) { this.over.fadeOut(.1); this.over = null; this.overName = ''; } }
+  /** Mira de pistola: congela o clipe no primeiro quadro (o pacote tem um balanço de "low ready"
+   *  que abaixava a cabeça e girava a arma depois de ~1 s de mira). */
+  _freezeAim() { if (this.over && this.overName === 'pistol_aim') { this.over.time = 0; this.over.timeScale = 0; } }
 
   update(dt, s) {
     if (s.dead) {
       if (!this.dead) { this.dead = true; this.cancelOverlay(); this._play(s.deadCrouch && this.clips.crouch_death ? 'crouch_death' : 'death', 1, true); }
-      forceMixerWrite(this.mixer); this.mixer.update(dt); return;
+      forceMixerWrite(this.mixer); this.mixer.update(dt); applyPose(this.obj, this.curName); return;
     }
     if (this.dead) { this.dead = false; this.curName = ''; this.mixer.stopAllAction(); this.cur = null; }
+    // soltou a mira da pistola: o overlay de mira some no fade normal; saiu da pistola: limpa tudo dela
+    if (s.pistol) { if (!s.aiming && this.overT <= 0) this.pistolAiming = false; }
+    else if (this.pistolAiming) { this.pistolAiming = false; if (this.overName === 'fire' || this.overName === 'crouch_fire' || /^pistol/.test(this.overName || '')) this.cancelOverlay(); }
     const sp = s.speed, mv = sp > .35;
     const dir = () => {   // direção do movimento relativa ao corpo
       const a = Math.atan2(s.side, s.fwd) * 180 / Math.PI;
@@ -85,33 +130,40 @@ export class CharacterAnimator {
       if (a > 60 && a < 120) return 'r'; if (a < -60 && a > -120) return 'l'; return 'b';
     };
     let name, scale = 1;
+    // faca: sem animações próprias — usa a locomoção normal (fuzil/pistola). O golpe não toca mais animação.
     if (s.vault && this.clips.knife_vault) name = 'knife_vault';
-    else if (s.air) name = s.melee && this.clips.knife_jump ? (sp > 2.5 ? 'knife_jump_run' : 'knife_jump')
-      : s.pistol && this.clips.pistol_jump ? (sp > 2.5 ? 'pistol_jump_run' : 'pistol_jump') : (sp > 2.5 ? 'jump_run' : 'jump');
-    else if (s.melee) { if (!mv) name = 'knife_idle'; else { let d = dir(); if (d === 'fr' || d === 'fl') d = 'f'; name = 'knife_' + d; } }
+    else if (s.air) name = s.pistol && this.clips.pistol_jump ? (sp > 2.5 ? 'pistol_jump_run' : 'pistol_jump') : (sp > 2.5 ? 'jump_run' : 'jump');
     else if (s.pistol && this.clips.pistol_idle && !(s.crouch && mv)) {   // pistola (agachado andando: usa o agachado do fuzil, o pacote não tem)
       if (s.crouch) name = 'pistol_crouch';
       else if (!mv) name = 'pistol_idle';
-      else { let d = dir(); if (d.length > 1) d = 'f'; name = d === 'l' || d === 'r' ? 'pistol_' + d : (sp > 3.3 ? 'pistol_run_' : 'pistol_walk_') + d; }
+      else { let d = dir(); if (d.length > 1) d = 'f'; name = (sp > 3.3 ? 'pistol_run_' : 'pistol_walk_') + d;
+        if (!this.clips[name]) name = (sp > 3.3 ? 'pistol_run_' : 'pistol_walk_') + 'f'; }
     }
     else if (s.crouch) { if (!mv) name = 'crouch_idle'; else { let d = dir(); if (d.length > 1) d = 'f'; name = 'crouch_' + d; } }
     else if (!mv) name = 'idle';
     else {
-      let d = dir(); const run = sp > 3.3;
+      let d = dir(); const run = sp > 3.3, sprint = sp > 6.2 && this.clips['sprint_' + d];
       if (!run && d.length > 1) d = 'f';      // andar não tem diagonal: usa frente
-      name = (run ? 'run_' : 'walk_') + d;
+      name = ((sprint ? 'sprint_' : run ? 'run_' : 'walk_') + d);
+      if (!this.clips[name]) name = 'run_' + d;
     }
     if (!this.clips[name]) name = s.crouch ? 'crouch_idle' : 'idle';
     // pistola: ajoelhar/levantar tocam a transição antes do ajoelhado/em pé
     if (this.trans) { this.trans.t -= dt; if (this.trans.t > 0 && this.trans.to === name) name = this.trans.name; else this.trans = null; }
     else if (name === 'pistol_crouch' && this.curName === 'pistol_idle' && this.clips.pistol_kneel_down) { this.trans = { name: 'pistol_kneel_down', to: name, t: this.clips.pistol_kneel_down.duration * .85 }; name = this.trans.name; }
     else if (name === 'pistol_idle' && this.curName === 'pistol_crouch' && this.clips.pistol_kneel_up) { this.trans = { name: 'pistol_kneel_up', to: name, t: this.clips.pistol_kneel_up.duration * .85 }; name = this.trans.name; }
-    if (AUTHORED[name]) scale = THREE.MathUtils.clamp(sp / AUTHORED[name], .55, 1.7);
+    // sprint pode acelerar mais que a locomoção normal (o clipe Mixamo é bem mais lento que a passada do jogo)
+    if (AUTHORED[name]) scale = THREE.MathUtils.clamp(sp / AUTHORED[name], .55, /^sprint_/.test(name) ? 2.4 : 1.7);
     this._play(name, scale, /jump|vault|kneel_/.test(name));
-    if (name === 'knife_vault') { this.cur.timeScale = 0; this.cur.time = s.vault.u; }   // salto por cima: o quadro vem da física (sincronizado com o movimento)
+    if (name === 'knife_vault' && this.cur) { this.cur.timeScale = 0; this.cur.time = s.vault.u; }   // (clipe removido: reserva técnica)
     if (this.over && (this.overT -= dt) <= 0) { this.over.fadeOut(.15); this.over = null; this.overName = ''; }
     forceMixerWrite(this.mixer); this.mixer.update(dt);
-    // inclina o tronco para a mira (para cima/baixo), dividido entre as vértebras
+    // ajustes salvos no Pose Lab para esta animação (corpo inteiro), por cima da animação e antes do IK da arma.
+    // Se há overlay (mira/tiro), ele manda nos ossos que anima: a pose da locomoção não entra nesses ossos.
+    if (this.over) applyPose(this.obj, this.curName, 'izzy', overlayBones(this.over.getClip()));
+    else applyPose(this.obj, this.curName);
+    if (this.over) applyPose(this.obj, this.overName);
+
     if (this.spine.length && s.pitch) {
       const k = s.pitch / this.spine.length;
       for (const b of this.spine) {

@@ -1,0 +1,40 @@
+/* CAMPO DE TESTES: painel lateral (some no jogo normal) */
+#arenaHud{position:fixed;top:66px;right:14px;bottom:14px;width:330px;z-index:58;display:flex;flex-direction:column;gap:8px;
+  padding:10px;overflow:auto;background:linear-gradient(180deg,rgba(13,18,24,.94),rgba(10,14,19,.9));
+  border:1px solid rgba(160,190,215,.22);border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.45);
+  color:#cfd9e2;font:12px/1.35 Bahnschrift,"Segoe UI",sans-serif;pointer-events:auto}
+#arenaHud.hidden{display:none}
+#arenaHud .ar-head{display:flex;align-items:center;gap:8px;padding:2px 2px 8px;border-bottom:1px solid rgba(255,255,255,.1)}
+#arenaHud .ar-head b{font:600 15px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.14em;color:#f0e6c8}
+#arenaHud .ar-head span{margin-left:auto;color:#8fa4b4;font-size:11px}
+#arenaHud .ar-x{width:26px;height:26px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:#cfd9e2;border-radius:4px;cursor:pointer}
+#arenaHud .ar-x:hover{background:#8c2f27;border-color:#c85a4a}
+#arenaHud .ar-sec{padding:7px 2px 9px;border-bottom:1px solid rgba(255,255,255,.08)}
+#arenaHud .ar-sec:last-child{border-bottom:0}
+#arenaHud h4{margin:0 0 7px;font:600 10px/1 Bahnschrift,sans-serif;letter-spacing:.18em;color:#89a0b2;text-transform:uppercase}
+#arenaHud h4 small{margin-left:6px;letter-spacing:.06em;color:#c9b458;font-weight:400}
+#arenaHud .ar-row{display:flex;align-items:center;gap:5px;margin:5px 0;flex-wrap:wrap}
+#arenaHud button{min-height:27px;padding:3px 8px;border:1px solid rgba(160,190,215,.22);border-radius:4px;background:rgba(255,255,255,.05);color:#cfd9e2;
+  font:11px/1.1 Bahnschrift,sans-serif;cursor:pointer;white-space:nowrap}
+#arenaHud button:hover{background:rgba(201,180,88,.16);border-color:#c9b458;color:#fff}
+#arenaHud button:active{transform:translateY(1px)}
+#arenaHud button.on{border-color:#c9b458;background:rgba(201,180,88,.2);color:#fff}
+#arenaHud select{flex:1;min-width:0;height:27px;padding:0 6px;border:1px solid rgba(160,190,215,.22);border-radius:4px;background:#161c23;color:#e3ebf2;font:11px Bahnschrift,sans-serif}
+#arenaHud .ar-lab{display:flex;align-items:center;gap:5px;color:#9fb1c0;font-size:10px}
+#arenaHud .ar-lab input{width:76px;accent-color:#c9b458}
+#arenaHud .ar-lab i{font-style:normal;color:#e8dba8;width:30px}
+#arenaHud .ar-hint{margin:6px 0 0;color:#7c8d9b;font-size:10px;line-height:1.35}
+#arenaHud .ar-z{flex:1 1 40%;border-color:rgba(160,72,60,.45);background:rgba(120,38,30,.18)}
+#arenaHud .ar-z:hover{border-color:#d06a55;background:rgba(150,48,36,.35)}
+#arenaHud .ar-log{max-height:126px;overflow:auto;margin-top:6px;padding:5px 6px;border:1px solid rgba(255,255,255,.07);border-radius:4px;background:rgba(0,0,0,.28);font:10px/1.45 Consolas,monospace;color:#aab8c4}
+#arenaHud .ar-log div{white-space:normal;margin:1px 0}
+#arenaHud .ar-log time{color:#5f7283;margin-right:5px}
+#arenaHud .ar-log .bad{color:#ef9a8e}
+#arenaHud .ar-log .ok{color:#9bd18f}
+#arenaHud .ar-log .warn{color:#e6c877}
+#arenaHud .ar-log .sys{color:#8ab6d8}
+#arenaHud .ar-status{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#arenaHud .ar-status div{display:flex;flex-direction:column;gap:1px;padding:5px 7px;border:1px solid rgba(255,255,255,.07);border-radius:4px;background:rgba(255,255,255,.03)}
+#arenaHud .ar-status span{font-size:9px;letter-spacing:.1em;color:#7c8d9b;text-transform:uppercase}
+#arenaHud .ar-status b{font:600 14px Bahnschrift,sans-serif;color:#e8edf2}
+@media(max-width:900px){#arenaHud{width:270px;top:58px;bottom:8px}}

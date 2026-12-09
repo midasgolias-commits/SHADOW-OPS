@@ -63,6 +63,22 @@ const recipes = {
   paintedMetal: () => new THREE.MeshStandardMaterial({ roughness: .6, metalness: .5, map: tex(256, (g, s) => {
     g.fillStyle = '#4f5a3f'; g.fillRect(0, 0, s, s); speckle(g, s, 6000); stains(g, s, 6);
     g.fillStyle = '#d6c96a'; g.fillRect(0, s - 28, s, 12);
+  }) }),
+  /** Piso do CAMPO DE TESTES: concreto claro com quadriculado de 1 m (2 m por repetição). */
+  grid: () => new THREE.MeshStandardMaterial({ roughness: .96, map: tex(256, (g, s) => {
+    g.fillStyle = '#8d9398'; g.fillRect(0, 0, s, s);
+    g.fillStyle = 'rgba(255,255,255,.045)'; g.fillRect(0, 0, s / 2, s / 2); g.fillRect(s / 2, s / 2, s / 2, s / 2);
+    stains(g, s, 7); speckle(g, s, 5000);
+    g.strokeStyle = 'rgba(32,42,52,.42)'; g.lineWidth = 3;
+    g.strokeRect(0, 0, s, s);
+    g.beginPath(); g.moveTo(0, s / 2); g.lineTo(s, s / 2); g.moveTo(s / 2, 0); g.lineTo(s / 2, s); g.stroke();
+  }) }),
+  /** Listras de perigo (amarelo/preto) dos obstáculos do percurso. */
+  hazard: () => new THREE.MeshStandardMaterial({ roughness: .7, metalness: .25, map: tex(256, (g, s) => {
+    g.fillStyle = '#c9b23c'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#24272a';
+    for (let x = -s; x < s * 2; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 32, 0); g.lineTo(x + 32 - s, s); g.lineTo(x - s, s); g.closePath(); g.fill(); }
+    stains(g, s, 5); speckle(g, s, 3000);
   }) })
 };
 

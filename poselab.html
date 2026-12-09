@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHADOW OPS — Pose Lab</title>
+<link rel="icon" href="assets/icon/icon-192.png">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<link rel="stylesheet" href="src/styles/poselab.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2L28 9V23L16 30L4 23V9L16 2Z" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="16" cy="15" r="2" fill="currentColor"/></svg><b>SHADOW OPS</b><span>POSE LAB</span></div>
+  <div id="status">carregando…</div>
+  <div class="sp"></div>
+  <button id="undo" class="mini" title="Ctrl+Z">Desfazer</button>
+  <button id="save" class="primary" title="Ctrl+S">Salvar no jogo</button>
+  <a class="mini" id="openGame" href="index.html?mode=test&char=accurig" target="_blank" rel="noopener">Abrir jogo ↗</a>
+</header>
+
+<main>
+  <aside id="clips">
+    <div class="sideTitle">ANIMAÇÕES <span id="clipCount"></span></div>
+    <input id="q" placeholder="filtrar (fire, walk, crouch…)">
+    <div id="clipList"></div>
+  </aside>
+
+  <section id="stage">
+    <div id="viewport"></div>
+    <div id="legend"><i class="x"></i>X <i class="y"></i>Y <i class="z"></i>Z · clique no corpo para escolher o osso · arraste para orbitar · roda para zoom</div>
+    <div id="timeline">
+      <button id="play" title="Espaço">▶</button>
+      <input id="time" type="range" min="0" max="1" step="0.001" value="0.45">
+      <span id="tlabel">0.00s</span>
+      <label class="mini">vel <input id="speed" type="number" value="1" min="0.05" max="3" step="0.05"></label>
+      <label class="mini chk"><input id="loop" type="checkbox" checked> loop</label>
+    </div>
+  </section>
+
+  <aside id="insp">
+    <nav id="tabs">
+      <button data-tab="body" class="on">Corpo</button>
+      <button data-tab="fingers">Dedos</button>
+      <button data-tab="gun">Arma</button>
+    </nav>
+
+    <section id="pane-body" class="pane on">
+      <input id="boneQ" placeholder="buscar osso (Hand, Arm, Spine…)">
+      <div id="boneList"></div>
+      <div class="selbox">
+        <div class="rowhead"><b id="boneName">nenhum osso</b><button id="boneReset" class="mini">zerar osso</button></div>
+        <div id="boneAxes"></div>
+        <p class="hint">Giro em graus nos <b>eixos locais</b> do osso (como no Blender), por cima da animação. Os eixos aparecem no osso escolhido: <i class="ax x">X</i> <i class="ax y">Y</i> <i class="ax z">Z</i>.</p>
+      </div>
+      <div class="rowhead"><b>Neste clipe</b><button id="clearClip" class="mini danger">reverter clipe</button></div>
+      <div id="activeList"></div>
+      <details class="help"><summary>Como usar</summary>
+        <p><b>1.</b> Escolha a animação na lista da esquerda e pare no quadro que quer corrigir (linha do tempo).</p>
+        <p><b>2.</b> Clique no corpo (ou na lista) para escolher o osso e gire nos eixos X/Y/Z. O corpo inteiro pode ser corrigido.</p>
+        <p><b>3.</b> <b>Braço esquerdo:</b> com “mão esquerda na arma (IK)” ligado, o braço é calculado até o guarda-mão. Na aba <b>Arma</b>, <b>f/d/s</b> movem a mão e <b>Cotovelo</b> muda a direção do braço. Para girar o braço livremente, desmarque o IK e edite <code>LeftArm</code>/<code>LeftForeArm</code> na aba Corpo.</p>
+        <p><b>4.</b> <b>Dedos:</b> feche a mão ou cada dedo. <b>Arma:</b> posicione a arma, a mão esquerda, o punho e o giro.</p>
+        <p><b>5.</b> <b>Salvar no jogo</b> grava em <code>assets/config/poses.json</code>. O jogo já aplica em todas as cenas que usam o clipe.</p>
+      </details>
+    </section>
+
+    <section id="pane-fingers" class="pane">
+      <p class="hint">0 = dedo como na animação · 1 = fechado. O <b>Geral</b> fecha todos; mexer num dedo solta só ele. Com a mão na arma (aba Arma), o IK fecha a mão no cabo.</p>
+      <div id="fingersBox"></div>
+    </section>
+
+    <section id="pane-gun" class="pane">
+      <div class="toolbar">
+        <label>Arma <select id="gunSel"></select></label>
+        <label class="chk"><input id="gunShow" type="checkbox" checked> mostrar</label>
+      </div>
+      <label class="chk"><input id="gunIK" type="checkbox" checked> mão esquerda na arma (IK)</label>
+      <p class="hint">Vale só para <b id="gunClip">fire</b>. Sem ajuste aqui, o jogo usa o padrão do Lab de Armas.</p>
+      <div id="gunBox"></div>
+      <div class="toolbar end">
+        <button id="gunReset" class="mini danger">zerar arma</button>
+        <button id="lhReset" class="mini danger">zerar mão esq.</button>
+        <button id="wristReset" class="mini danger">zerar punho</button>
+      </div>
+    </section>
+  </aside>
+</main>
+<div id="toast"></div>
+<script type="module" src="src/ui/PoseLab.js"></script>
+</body>
+</html>

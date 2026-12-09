@@ -18,6 +18,9 @@ import { getProfile } from './ui/Avatars.js';
 import { Boot } from './ui/Boot.js';
 import { FrontMenu } from './ui/FrontMenu.js';
 import { TeamPicker } from './ui/TeamPicker.js';
+import { ArenaHUD } from './ui/ArenaHUD.js';
+import { ZOMBIE_KINDS, ZOMBIE_NAMES } from './bots/BotConfig.js';
+import { mapGlb } from './world/MapData.js';
 
 const $ = id => document.getElementById(id);
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
@@ -52,25 +55,34 @@ game.assets.load(p => boot.set(p, TITLE_LOAD))
   .then(() => { boot.done(); loadInfo.textContent = ''; loadInfo.classList.add('ok');
     front?.show();
     // já baixa em segundo plano os braços+arma de 1ª pessoa do personagem escolhido (pistola e AK): na partida eles já estão prontos
-    const sk = getLoadout().skin; game.assets.loadKit?.('p9', sk).catch(() => {}); game.assets.loadKit?.('ak', sk).catch(() => {}); })
+    const sk = getLoadout().skin; game.assets.loadKit?.('p9', sk).catch(() => {}); game.assets.loadKit?.('ak', sk).catch(() => {});
+    // atalho da área de trabalho: ?mode=test abre o CAMPO DE TESTES; ?mode=dayz abre o DAY Z
+    const want = new URLSearchParams(location.search).get('mode');
+    if (want && ['test', 'dayz', 'training', 'deathmatch', 'competitive'].includes(want)) { fromUrl = true; setTimeout(() => enterMode(want), 500); } })
   .catch(e => { loadInfo.textContent = 'Falha ao carregar os modelos.';
     boot.error('Falha ao carregar os modelos: ' + (e?.message || e) + ' — confira a pasta assets e se o servidor foi aberto na pasta do jogo.');
     report('Falha ao carregar modelos: ' + (e?.message || e) + ' (confira a pasta assets e se o servidor foi aberto na pasta do jogo)'); });
 // ir e voltar do menu principal (liga/desliga o personagem 3D junto)
-const showMenu = () => { show('menu', true); front?.show(); };
+const showMenu = () => { show('menu', true); front?.show(); arena?.hide(); show('tapPlay', false); };
 const hideMenu = () => { show('menu', false); front?.hide(); };
-let settingsFrom = 'menu', minimap = null, slotsKey = '', hitTimer = 0;
+let settingsFrom = 'menu', minimap = null, slotsKey = '';
 const wSwitch = new WeaponSwitch($('wswitch'));
 const killFeed = new KillFeed($('feed'), $('killbanner'), game.audio, game.announcer);
-const NAMES = { competitive: 'MODO FAVELA', deathmatch: 'MATA-MATA', training: 'TREINO' };
+const NAMES = { competitive: 'MODO FAVELA', deathmatch: 'MATA-MATA', training: 'TREINO', dayz: 'DAY Z', test: 'CAMPO DE TESTES' };
+const arena = new ArenaHUD($('arenaHud'), { onExit: () => { game.stop(); show('hud', false); show('arenaHud', false); show('tapPlay', false); showMenu(); } });
+// início automático (?mode=test|dayz): sem gesto do usuário o navegador não trava o mouse; pede um clique.
+let fromUrl = false;
+const tapPlay = $('tapPlay');
+const tapResume = () => { show('tapPlay', false); game.resume(); };
+tapPlay.addEventListener('click', tapResume);
+tapPlay.addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); tapResume(); } });
 
 game.hooks.onPause = () => { pausePanel.refresh(); $('restart').classList.toggle('hidden', !!game.online); show('pause', true); };   // online: sem 'Reiniciar' (só reiniciaria para você)
-game.hooks.onResume = () => show('pause', false);
+game.hooks.onResume = () => { show('pause', false); show('tapPlay', false); };
 game.hooks.onStart = map => { minimap = new Minimap($('minimap'), map); slotsKey = ''; };
-game.hooks.onHit = e => {   // marcador de acerto no centro da tela
-  const el = $('hitmark'); el.classList.toggle('kill', e.kill); el.classList.toggle('head', e.zone === 'head');
-  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
-  clearTimeout(hitTimer); hitTimer = setTimeout(() => el.classList.remove('on'), 160);
+game.hooks.onHit = e => {   // som do acerto; o X do hitmarker é desenhado pelo Game._hitmark
+  // (o main também acendia o #hitmark e apagava em 160 ms, antes dos 260/420 ms
+  // do Game; na captura o X já tinha sumido. Uma fonte só para o visual.)
   game.audio.play('hit', { gain: e.zone === 'head' ? .6 : .35 });
 };
 const retrigger = (el, cls = 'on') => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
@@ -79,6 +91,7 @@ game.hooks.onDamage = e => {   // vinheta vermelha e seta apontando de onde veio
   game.audio.play(game.audio.has('bullet_onme_sound') ? 'bullet_onme_sound' : 'hurt', { gain: 1 });   // som de levar tiro
 };
 game.hooks.onKill = e => killFeed.add(e);   // feed estilizado + selo de abate do jogador (ui/KillFeed.js)
+game.hooks.onZombie = e => arena.zombieEvent(e);   // CAMPO DE TESTES: log de reação/dano dos zumbis
 game.hooks.onPlayerDeath = e => {
   $('deadBy').textContent = e.by ? 'por ' + e.by + (e.head ? ' (tiro na cabeça)' : '') : ''; show('dead', true);
 };
@@ -100,6 +113,12 @@ function drawRangeMenu(st) {
     + bot('walk', st.walk, 'BOT ANDANDO', 'Anda de um lado para o outro (só para os lados)' + stat('walk'));
   $('rmWeapons').innerHTML = st.weapons.map(w => `<button class="rm-w${w.id === st.weapon ? ' cur' : ''}${st.loadout.includes(w.id) ? ' have' : ''}" data-w="${w.id}">${w.name}<small>${w.kind}${st.loadout.includes(w.id) ? ' · tecla ' + (st.loadout.indexOf(w.id) + 1) : ''}</small></button>`).join('');
 }
+let orbitHintT = 0;
+game.hooks.onOrbit = on => {
+  show('orbitHint', on);
+  clearTimeout(orbitHintT);
+  if (on) orbitHintT = setTimeout(() => show('orbitHint', false), 5000);   // dica some depois de 5 s (não é banner permanente)
+};
 game.hooks.onRangeMenu = (open, st) => {
   show('rangeMenu', open); if (open) show('rangePrompt', false); else if (game.range?.near) show('rangePrompt', true);
   drawRangeMenu(st);
@@ -116,13 +135,14 @@ addEventListener('keydown', e => {   // menu do treino aberto: E ou Esc fecham e
   if (e.code === 'KeyE' || e.code === 'Escape') { e.preventDefault(); game.range.closeMenu(); }
 });
 game.hooks.onFrame = s => {
+  arena.update(s.fps);
   minimap?.draw({ x: s.x, z: s.z, yaw: s.yaw });
   $('hudFps').textContent = s.fps + ' FPS';
   const t = Math.floor(s.time);
   $('hudTime').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
   $('hudHealth').textContent = s.health; $('hudHealth').classList.toggle('low', s.health < 30);
   if (s.deadIn > 0) $('deadT').textContent = 'Reaparece em ' + Math.ceil(s.deadIn);
-  if (s.score) $('hudScore').textContent = s.score.kills + ' abates · ' + s.score.deaths + ' mortes';
+  if (s.score && game.mode !== 'test') $('hudScore').textContent = s.score.kills + ' abates · ' + s.score.deaths + ' mortes';
   $('hudInfo').textContent = s.speed.toFixed(1) + ' m/s' + (s.crouch ? ' · agachado' : '') + (s.grounded ? '' : ' · no ar');
   if (s.weapon) drawWeapon(s.weapon);
   const nh = $('nadeHud'), n = s.nade;   // granada: quantidade e dica (tecla 4 / G)
@@ -293,11 +313,26 @@ if (game.assets.ready) front.show();   // já carregou: entra no menu sem espera
 
 const teamPicker = new TeamPicker();
 
+/** DAY Z / CAMPO DE TESTES: horda de zumbis (sem armas) no mapa de testes. */
+function zombieCfg(mode) {
+  const n = mode === 'dayz' ? 16 : 8;
+  const players = Array.from({ length: n }, (_, i) => {
+    const skin = ZOMBIE_KINDS[i % ZOMBIE_KINDS.length];
+    return { team: 'zombie', slot: i, me: false, bot: true, name: `${ZOMBIE_NAMES[skin]} ${i + 1}`, agent: i % 4, skin };
+  });
+  return {
+    mode, title: mode === 'dayz' ? 'DAY Z — SOBREVIVA' : 'CAMPO DE TESTES', mapId: 'teste', map: 'teste',
+    me: { name: net.name && net.name !== 'Jogador' ? net.name : 'Jogador', team: 'ffa' },
+    players, bots: players, loadout: getLoadout(), diff: 'normal'
+  };
+}
+
 /** escolheu um modo no menu: treino começa na hora; online abre a sala em "Adicionar"; os outros abrem a sala. */
 function enterMode(m) {
   if (!game.assets.ready) return;
   if (m === 'custom') { customRoom.start(); return; }
   if (m === 'training') { startMode('training', { mode: 'training', title: 'TREINO', me: { name: net.name || 'Jogador' }, loadout: getLoadout() }); return; }
+  if (m === 'dayz' || m === 'test') { startMode(m, zombieCfg(m)); return; }
   // competitivo e mata-mata: entra direto no mapa escolhido no menu (sem sala)
   const nome = net.name && net.name !== 'Jogador' ? net.name : null;
   // MODO FAVELA (competitivo): antes de entrar, escolhe o lado — Polícia (ataque) ou Bandido (defesa)
@@ -317,11 +352,31 @@ async function startMode(mode, cfg) {
     }
     boot.done();
   }
+  // FAVELA: GLB grande (35-40 MB) só baixa quando o mapa é escolhido; fica em cache.
+  // O caminho vem do MapData (V2 de conferência), então o arquivo servido (K) não é tocado.
+  const mapId = cfg?.mapId || cfg?.map || 'warehouse';
+  if (mapId === 'favela') {
+    const want = (cfg?.mapGlb || mapGlb('favela') || '').replace(/^assets\//, '');
+    const have = game.assets._mapFile?.favela;
+    if (!game.assets.maps.favela || (want && have !== want)) {
+      hideMenu(); boot.show('Carregando a Favela');
+      try { await game.assets.loadMap('favela', p => boot.set(p, 'Carregando a Favela'), want); }
+      catch (e) {
+        boot.error('Falha ao carregar a Favela: ' + (e?.message || e));
+        report('Falha ao carregar a Favela: ' + (e?.message || e));
+        setTimeout(() => { boot.hide(); showMenu(); }, 3200); return;
+      }
+      boot.done();
+    }
+  }
   ['menu', 'lobby', 'pause', 'settings', 'dead'].forEach(id => show(id, false)); front?.hide(); show('hud', true);
+  show('orbitHint', false);
   killFeed.reset(); wSwitch.reset(); $('hudScore').textContent = '';
   $('hudMode').textContent = cfg?.title || NAMES[mode];
   $('toLobby').classList.toggle('hidden', !cfg?.online);   // "Voltar à sala" só existe no online
   game.start(mode, cfg);
+  if (mode === 'test') arena.show(game); else arena.hide();
+  if (fromUrl) { fromUrl = false; show('tapPlay', true); }
 }
 $('resume').onclick = () => game.resume();
 $('restart').onclick = () => startMode(game.mode, game.config);
@@ -341,3 +396,6 @@ const onSet = k => { if (k.startsWith('ch')) applyCrosshair($('cross'), game.set
 const menuPanel = new SettingsPanel($('settingsBody'), game, onSet);
 const pausePanel = new SettingsPanel($('pauseSettingsBody'), game, onSet);
 applyCrosshair($('cross'), game.settings);
+
+// depuração/testes (console do navegador e automação): o jogo em execução fica acessível como window.__game
+window.__game = game;

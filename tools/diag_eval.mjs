@@ -1,0 +1,13 @@
+const port = process.argv[2] || '9275';
+const expr = process.argv[3] || '1';
+const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+const t = list.find(x => x.type === 'page');
+const ws = new WebSocket(t.webSocketDebuggerUrl);
+await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+let id = 0; const pend = new Map();
+ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
+const send = (method, params = {}) => new Promise(res => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+if (ev.result?.exceptionDetails) console.log('ERR ' + (ev.result.exceptionDetails.exception?.description || ev.result.exceptionDetails.text));
+else console.log(JSON.stringify(ev.result?.result?.value, null, 2));
+ws.close();
