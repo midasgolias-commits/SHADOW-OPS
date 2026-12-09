@@ -34,7 +34,7 @@ const FADE = .16;
 export class CharacterAnimator {
   constructor(obj, clips) {
     this.obj = obj; this.mixer = new THREE.AnimationMixer(obj); this.clips = clips; this.actions = {}; this.cur = null; this.curName = '';
-    this.up = {}; this.over = null; this.overT = 0; this.dead = false; this.pistolAiming = false;
+    this.up = {}; this.over = null; this.overT = 0; this.dead = false; this.pistolAiming = false; this.airFrames = 0;
     for (const k of ['fire', 'crouch_fire', 'reload', 'crouch_reload', 'throw', 'pistol_fire', 'pistol_crouch_fire']) if (clips[k]) this.up[k] = this.mixer.clipAction(upperOnly(clips[k]));
     // mira da pistola: só o tronco do idle da pistola por cima da locomoção (as pernas continuam andando/correndo)
     if (clips.pistol_idle) this.up.pistol_aim = this.mixer.clipAction(upperOnly(clips.pistol_idle));
@@ -119,11 +119,16 @@ export class CharacterAnimator {
       if (!this.dead) { this.dead = true; this.cancelOverlay(); this._play(s.deadCrouch && this.clips.crouch_death ? 'crouch_death' : 'death', 1, true); }
       forceMixerWrite(this.mixer); this.mixer.update(dt); applyPose(this.obj, this.curName); return;
     }
-    if (this.dead) { this.dead = false; this.curName = ''; this.mixer.stopAllAction(); this.cur = null; }
+    if (this.dead) { this.dead = false; this.curName = ''; this.mixer.stopAllAction(); this.cur = null; this.airFrames = 0; }
     // soltou a mira da pistola: o overlay de mira some no fade normal; saiu da pistola: limpa tudo dela
     if (s.pistol) { if (!s.aiming && this.overT <= 0) this.pistolAiming = false; }
     else if (this.pistolAiming) { this.pistolAiming = false; if (this.overName === 'fire' || this.overName === 'crouch_fire' || /^pistol/.test(this.overName || '')) this.cancelOverlay(); }
     const sp = s.speed, mv = sp > .35;
+    // O chão do jogo pode falhar por 1 quadro em degraus/rampas. Sem histerese, o personagem
+    // trocava para jump_run por um quadro no meio da corrida (o "tick" que aparecia no vídeo).
+    // Só entra no ar depois de 2 quadros seguidos; ao pousar, volta na hora.
+    this.airFrames = s.air ? Math.min(4, this.airFrames + 1) : 0;
+    const air = this.airFrames >= 2;
     const dir = () => {   // direção do movimento relativa ao corpo
       const a = Math.atan2(s.side, s.fwd) * 180 / Math.PI;
       if (Math.abs(a) <= 30) return 'f'; if (a > 30 && a <= 60) return 'fr'; if (a < -30 && a >= -60) return 'fl';
@@ -132,7 +137,7 @@ export class CharacterAnimator {
     let name, scale = 1;
     // faca: sem animações próprias — usa a locomoção normal (fuzil/pistola). O golpe não toca mais animação.
     if (s.vault && this.clips.knife_vault) name = 'knife_vault';
-    else if (s.air) name = s.pistol && this.clips.pistol_jump ? (sp > 2.5 ? 'pistol_jump_run' : 'pistol_jump') : (sp > 2.5 ? 'jump_run' : 'jump');
+    else if (air) name = s.pistol && this.clips.pistol_jump ? (sp > 2.5 ? 'pistol_jump_run' : 'pistol_jump') : (sp > 2.5 ? 'jump_run' : 'jump');
     else if (s.pistol && this.clips.pistol_idle && !(s.crouch && mv)) {   // pistola (agachado andando: usa o agachado do fuzil, o pacote não tem)
       if (s.crouch) name = 'pistol_crouch';
       else if (!mv) name = 'pistol_idle';

@@ -551,6 +551,9 @@ export class Game {
     // desliza para o ombro com zoom de FOV — antes a arma era colada à câmera e o avatar sumia no ADS
     // pistola: estende os dois braços (o clipe do pacote é "low ready", com as mãos no queixo)
     this.held.aimArm = isPistol && !!w.aiming && !p.dead && !fp1 && w.state === 'ready' && !nadeEq;
+    // fuzil na mira em 3ª pessoa: sobe a mão direita até o ombro (o clipe do Mixamo deixa a arma no peito)
+    this.held.aimRifle = !isPistol && ['Fuzil', 'Submetralhadora', 'Sniper', 'Escopeta'].includes(kind)
+      && !!w.aiming && !p.dead && !fp1 && w.state === 'ready' && !nadeEq;
     this.player.aimSideMul = isPistol ? 1.6 : 1;   // frame 0049: câmera bem mais lateral na pistola
     this.held.update(!p.fp && !p.dead && !fp1, null, dt);
     this.held.leftHandIK(!p.dead && !p.fp && !fp1 && !this.held.slung && w.state !== 'reload' && w.state !== 'switch' && !w.melee && !nadeEq, dt,

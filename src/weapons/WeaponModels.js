@@ -21,6 +21,9 @@ export const SHOT_KICK = {
   sniper: { back: .035, up: .008, pitch: 7, dur: .3, bolt: { at: .38, len: .85, roll: 16, dip: .03, pitch: -6 } }
 };
 const _kq = new THREE.Quaternion(), _ke = new THREE.Euler(), _kv = new THREE.Vector3();
+const _ssA = new THREE.Vector3(), _ssB = new THREE.Vector3(), _ssQ = new THREE.Quaternion();
+const _ssBack = new THREE.Vector3(), _ssDir = new THREE.Vector3(), _ssX = new THREE.Vector3(), _ssZ = new THREE.Vector3();
+const _ssM = new THREE.Matrix4();
 const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 
 /**
@@ -193,6 +196,7 @@ const _plt = new THREE.Vector3();
 const _prp = new THREE.Vector3(), _plp = new THREE.Vector3(), _prt = new THREE.Vector3(), _pkLT = new THREE.Vector3();
 const _pkFW = new THREE.Vector3(), _pup = new THREE.Vector3(), _plfv = new THREE.Vector3(), _ppole = new THREE.Vector3();
 const _prq = new THREE.Quaternion(), _plq = new THREE.Quaternion(), _pcw = new THREE.Quaternion();
+const _pright = new THREE.Vector3(), _relGrip = new THREE.Quaternion(), _handQ = new THREE.Quaternion();
 const BLADE = id => id === 'knife' || id === 'karambit';   // armas brancas (mesma pegada de faca na mão)
 const KNIFE_REL = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI / 2));
 export class HeldWeapon {
@@ -236,10 +240,37 @@ export class HeldWeapon {
     this.la = this.lh?.parent?.parent; this.lf = this.lh?.parent;   // braço e antebraço esquerdos (IK)
     this.ra = this.rh?.parent?.parent; this.rf = this.rh?.parent;   // braço e antebraço direitos (mira de pistola)
     this.aimArm = false;   // mira de pistola em 3ª pessoa: estica os dois braços (ver pistolArmIK)
+    this.aimRifle = false; // mira de fuzil em 3ª pessoa: sobe a mão direita até o ombro (ver rifleArmIK)
     this.ikW = 0;
     // a tiracolo: correndo/andando sem mirar, o fuzil vai para as costas e as mãos ficam livres (como no Terminal War).
     // A arma continua sendo a mesma malha: só muda a transformação, sem clipe de "guardar" (o run do pacote é de mãos vazias).
     this.slung = false;
+    // alça visível: uma fita escura do ombro esquerdo ao quadril direito, acompanhando os ossos.
+    this.slingA = charObj.getObjectByName('mixamorigLeftArm') || charObj.getObjectByName('mixamorigLeftShoulder');
+    this.slingB = charObj.getObjectByName('mixamorigRightUpLeg') || charObj.getObjectByName('mixamorigHips');
+    this.slingStrap = new THREE.Mesh(new THREE.BoxGeometry(.062, 1, .014),
+      new THREE.MeshStandardMaterial({ color: 0x0d0d0d, roughness: .9, metalness: .04 }));
+    this.slingStrap.castShadow = true; this.slingStrap.visible = false;
+  }
+  /** Posiciona a alça entre o ombro esquerdo e o quadril direito, no espaço do personagem. */
+  _updateSlingStrap() {
+    const A = this.slingA, B = this.slingB;
+    if (!A || !B) { this.slingStrap.visible = false; return; }
+    A.getWorldPosition(_ssA); B.getWorldPosition(_ssB);
+    this.char.getWorldQuaternion(_ssQ);
+    _ssBack.set(0, 0, -1).applyQuaternion(_ssQ).multiplyScalar(.105);
+    _ssA.add(_ssBack); _ssB.add(_ssBack);
+    _ssDir.copy(_ssA).sub(_ssB);
+    const len = _ssDir.length();
+    if (len < .15) { this.slingStrap.visible = false; return; }
+    _ssDir.normalize();
+    _ssX.crossVectors(_ssDir, _ssBack).normalize();
+    _ssZ.crossVectors(_ssX, _ssDir).normalize();
+    _ssM.makeBasis(_ssX, _ssDir, _ssZ);
+    this.slingStrap.quaternion.setFromRotationMatrix(_ssM);
+    this.slingStrap.position.copy(_ssB).addScaledVector(_ssDir, len * .5);
+    this.slingStrap.scale.set(1, len, 1);
+    this.slingStrap.visible = true;
   }
   /** Fuzil a tiracolo: cano para cima sobre o ombro esquerdo, apoiado nas costas (espaço local do personagem). */
   _slingPose() {
@@ -255,7 +286,7 @@ export class HeldWeapon {
     this.cur.position.copy(_slM).sub(_slV.copy(mz).applyQuaternion(_slQ));
     return true;
   }
-  attachTo(scene) { scene.add(this.holder); if (this.flash.light) scene.add(this.flash.light); }   // a luz fica sempre na cena (trocar o número de luzes recompila tudo)
+  attachTo(scene) { scene.add(this.holder); scene.add(this.slingStrap); if (this.flash.light) scene.add(this.flash.light); }   // a luz fica sempre na cena (trocar o número de luzes recompila tudo)
   /** Clarão de um tiro. auto: segurando o gatilho; small: mirando pela arma (menor, não tapa a mira). */
   muzzleFlash(auto = false, small = false) {
     if (!this.cur || BLADE(this.id) || !this.holder.visible) return;
@@ -410,6 +441,34 @@ export class HeldWeapon {
     }
     hand.updateMatrixWorld(true);
   }
+  /** Mira de fuzil em 3ª pessoa: o clipe de mira do Mixamo fica com as mãos no peito no corpo
+   *  tático (braços mais curtos). Leva a mão direita para a frente do ombro e gira o punho para o
+   *  cano apontar para a frente; a mão esquerda continua indo ao guarda-mão pelo leftHandIK. */
+  rifleArmIK() {
+    const { ra, rf, rh, char } = this;
+    if (!ra || !rf || !rh || !this.rel) return false;
+    char.getWorldQuaternion(_pcw);
+    _pkFW.set(0, 0, 1).applyQuaternion(_pcw);     // frente do personagem
+    _pup.set(0, 1, 0).applyQuaternion(_pcw);
+    _plfv.set(1, 0, 0).applyQuaternion(_pcw);     // esquerda do personagem
+    ra.getWorldPosition(_prp);
+    _prt.copy(_prp).addScaledVector(_pkFW, .36).addScaledVector(_plfv, -.04).addScaledVector(_pup, .02);
+    _ppole.set(0, -1, 0);
+    twoBoneIK(ra, rf, _prp, rf.getWorldPosition(_ib), rh.getWorldPosition(_ic), _prt);
+    elbowToward(ra, rf, rh, _ppole, 1);
+    // orientação desejada da arma: cano para a frente, topo para cima
+    _pright.copy(_plfv).multiplyScalar(-1);
+    _m.makeBasis(_plfv, _pup, _pkFW); _q.setFromRotationMatrix(_m);
+    // a arma final = mão * rel * grip; escolhe a mão para o resultado ser a orientação desejada
+    const g = this.live || gripFor(this.kind, this.id, this.scene);
+    _gq.setFromEuler(_ge.set(g.r[0] * DEG, g.r[1] * DEG, g.r[2] * DEG));
+    _relGrip.copy(this.rel).multiply(_gq).invert();
+    _handQ.copy(_q).multiply(_relGrip);
+    rf.getWorldQuaternion(_hp);
+    rh.quaternion.copy(_hp.invert().multiply(_handQ));
+    rh.updateMatrixWorld(true);
+    return true;
+  }
   /** Mira de pistola em 3ª pessoa: o pacote é "low ready" (mãos no queixo). Leva o punho direito
    *  para a frente do ombro e o esquerdo junto (mesmo vetor entre as mãos), mantendo a orientação
    *  original das duas — a arma continua apontando para frente e o apoio do clipe é preservado. */
@@ -439,10 +498,14 @@ export class HeldWeapon {
   /** visible: mostra a arma; ads: { pos, quat, k } leva a arma para a frente da câmera (mira pela arma), k = 0..1. */
   update(visible = true, ads = null, dt = 1 / 60) {
     this.flash.update(dt);
-    this.holder.visible = visible && !!this.cur; if (!this.cur || !this.rh || !visible) return;
+    const show = visible && !!this.cur;
+    this.holder.visible = show;
+    if (!show || !this.rh) { this.slingStrap.visible = false; return; }
     this.char.updateMatrixWorld(true);
-    if (this.slung && this._slingPose()) return;   // a tiracolo: as mãos ficam com a animação (sem pegada/IK)
-    if (this.aimArm) this.pistolArmIK();
+    if (this.slung && this._slingPose()) { this._updateSlingStrap(); return; }   // a tiracolo: as mãos ficam com a animação (sem pegada/IK)
+    this.slingStrap.visible = false;
+    if (this.aimRifle) this.rifleArmIK();
+    else if (this.aimArm) this.pistolArmIK();
     { const G = this.live || gripFor(this.kind, this.id, this.scene), FP = this.pose?.fingers;
       // a pegada salva (grips.json) só tem posição/rotação; o curl padrão vem do modelo (pistola fecha a mão no cabo)
       this._curl(FP?.R ? (FP.R.curl ?? 0) : (G.curl || WEAPON_MODELS[this.id]?.curl || 0), this.pose?.wrist || G.wrist, 'R', FP?.R || null);
@@ -574,7 +637,7 @@ export class HeldWeapon {
       this.lf.getWorldQuaternion(_hp); this.lh.quaternion.copy(_hp.invert().multiply(_hq0)); this.lh.updateMatrixWorld(true);
     }
   }
-  dispose() { this.flash.dispose(); this.flash.light?.removeFromParent(); this.holder.parent?.remove(this.holder); }
+  dispose() { this.flash.dispose(); this.flash.light?.removeFromParent(); this.holder.parent?.remove(this.holder); this.slingStrap.removeFromParent(); this.slingStrap.geometry.dispose(); this.slingStrap.material.dispose(); }
 }
 
 const DEG = Math.PI / 180, _gp = new THREE.Vector3(), _gq = new THREE.Quaternion(), _ge = new THREE.Euler();

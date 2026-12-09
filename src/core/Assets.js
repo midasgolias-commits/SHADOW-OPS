@@ -14,6 +14,8 @@ export { ANIMS, AUTHORED } from './AnimTable.js';
  * Fica em memória entre partidas: o Game.stop() NÃO descarta nada daqui (objetos marcados com userData.asset).
  */
 const A = 'assets/';
+// temporários da costura de loop (sem alocar por clipe)
+const _loopA = new THREE.Quaternion(), _loopB = new THREE.Quaternion();
 
 /**
  * Kits do ADAPTADOR UNIVERSAL (_fonte/bracos/assar_kit.py + kits_universais.json): arquivo assets/weapons/vm/<kit>_<personagem>.glb,
@@ -45,6 +47,10 @@ export class Assets {
     const charQ = new URLSearchParams(location.search).get('char');
     const charFile = charQ === 'old' ? 'man_game_anim2.glb' : 'man_game_accurig.glb';
     const manP = job(gltf.loadAsync(A + 'characters/game/' + charFile));
+    // corpo tático (colete, camuflado, calça, botas, boné) no MESMO esqueleto de 101 ossos do AccuRIG.
+    // Os clipes continuam vindo do GLB do Mixamo; ?char=man força o corpo antigo para comparação.
+    const soldierP = (charQ === 'old' || charQ === 'man') ? Promise.resolve(null)
+      : job(gltf.loadAsync(A + 'characters/game/soldier_tactical.glb').catch(e => { console.warn('Corpo tático não carregou, usando o AccuRIG:', e); return null; }));
     // zumbis: cada GLB tem o próprio rig e as próprias animações (Idle, Walk, Run, Attack, Death). Nunca usam clipes humanos.
     const ZOMBIES = {
       zombie_grim: A + 'zombies/game/zombie_grim.glb',
@@ -62,14 +68,16 @@ export class Assets {
     const wP = Object.entries(WEAPON_MODELS).map(([id, cfg]) => job((cfg.file.endsWith('.dae') ? dae.loadAsync(cfg.file).then(r => r.scene) : cfg.file.endsWith('.glb') ? gltf.loadAsync(cfg.file).then(r => r.scene) : cfg.file.endsWith('.obj') ? new OBJLoader(wm).loadAsync(cfg.file) : wfbx.loadAsync(cfg.file))
       .then(o => [id, normalizeWeapon(o, cfg, tl)]).catch(e => { console.warn('Arma sem modelo:', id, e); return [id, null]; })));
     const nadeP = job(this._loadGrenade(wm, tl).catch(e => { console.error('Granada: modelo não carregou (assets/weapons/grenade/grenade.fbx):', e); return null; }));
-    const [map, man, ...zAndW] = await Promise.all([mapP, manP, ...zP, ...wP]);
+    const [map, man, soldier, ...zAndW] = await Promise.all([mapP, manP, soldierP, ...zP, ...wP]);
     this.grenade = await nadeP;
     const zs = zAndW.slice(0, zP.length);
     for (const [id, m] of zAndW.slice(zP.length)) if (m) { m.userData.asset = true; this.weapons[id] = m; }
     await gripsP;
     await posesP;
     this.map = map.scene; if (this.map) { this.map.userData.asset = true; this.maps.warehouse = this.map; }
-    this.chars.izzy = this._prepChar(man.scene);
+    // corpo tático quando disponível; os clipes são os mesmos 86 do Mixamo (esqueleto compatível)
+    this.chars.izzy = this._prepChar(soldier?.scene || man.scene);
+    this.chars.izzy.soldier = !!soldier;
     this.clips = {};
     for (const clip of man.animations) this.clips[clip.name] = this._prepClip(clip.name, clip);
     this.chars.izzy.clips = this.clips;
@@ -317,13 +325,33 @@ export class Assets {
    * Tira o deslocamento horizontal do quadril (quem move o personagem é a física) e mantém a altura.
    * No GLB do Mixamo a hierarquia é X = lado, Y = frente/trás, Z = altura (o quadril tem -90° em X).
    * No pulo/salto a altura do quadril fica presa: a física é que sobe.
+   *
+   * Também fecha a costura do loop dos clipes cíclicos. O Mixamo não entrega o último quadro
+   * exatamente igual ao primeiro (no walk_f o quadril fica ~1,8° fora e a altura cai ~1 cm),
+   * e isso vira um "tick" visível a cada repetição. Os últimos 3 quadros são puxados para a
+   * pose inicial, então a emenda fica idêntica sem dar um salto brusco.
    */
   _prepClip(id, clip) {
     const air = /jump|vault/.test(id);
+    const oneShot = /jump|vault|death|fire|reload|throw|hit|kneel|melee/.test(id);
     for (const t of clip.tracks) {
-      if (!/Hips\.position$/.test(t.name)) continue;
       const v = t.values;
-      for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 1] = v[1]; if (air) v[i + 2] = v[2]; }
+      if (/Hips\.position$/.test(t.name)) {
+        for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 1] = v[1]; if (air) v[i + 2] = v[2]; }
+      }
+      if (oneShot || t.times.length < 4) continue;
+      const k = v.length / t.times.length;            // 3 (posição/escala) ou 4 (quatérnio)
+      if (!Number.isInteger(k) || k < 3) continue;
+      const n = t.times.length, blend = Math.min(3, n - 1);
+      for (let j = 0; j < blend; j++) {
+        const at = (n - blend + j) * k, w = (j + 1) / blend;
+        if (k === 4) {
+          _loopA.fromArray(v, 0); _loopB.fromArray(v, at);
+          _loopB.slerp(_loopA, w).toArray(v, at);
+        } else {
+          for (let c = 0; c < k; c++) v[at + c] += (v[c] - v[at + c]) * w;
+        }
+      }
     }
     return clip;
   }
