@@ -404,7 +404,7 @@ export class Game {
     // sombra de contato: o shadow map de 230 m não desenha o pé
     if (this._blob) { this._blob.removeFromParent(); this._blob.material?.dispose(); this._blob = null; }
     this._blob = blobShadow(1.2, .40); this.scene.add(this._blob);
-    this.anim = new CharacterAnimator(obj, clips);
+    this.anim = new CharacterAnimator(obj, clips, { free: true });
     this.weapons.onAction = (type, w, extra) => {
       if (type === 'shot') {
         this.player.faceCamera?.(); this.anim.fire(this.player.crouch, WEAPONS[w.id]?.kind === 'Pistola');

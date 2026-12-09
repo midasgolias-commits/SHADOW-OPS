@@ -16,7 +16,7 @@ const CAM = { min: 1.6, max: 6.5, pitchDown: -1.15, pitchUp: .6, aimDist: 1.8, a
 /** Câmera em 3ª pessoa: atrás do ombro direito. aim (0..1) aproxima a câmera ao mirar. */
 // 3ª pessoa no enquadramento do PUBG (medido em vídeo): personagem à esquerda do centro (~40%), cabeça logo abaixo do meio,
 // pernas cortadas embaixo; câmera mais longe e acima da cabeça, com FOV 80°. aim* = mirando pela arma (chega perto do ombro).
-const TPS = { dist: 3.45, shoulder: .56, up: .09, aimDist: 1.8, aimShoulder: .5, aimUp: -.01 };
+const TPS = { dist: 4.55, shoulder: .56, up: .09, aimDist: 1.8, aimShoulder: .5, aimUp: -.01 };
 
 export class PlayerController {
   constructor(camera, world, settings, audio) {
@@ -160,7 +160,7 @@ export class PlayerController {
       this.bodyYaw = wrapA(this.bodyYaw + wrapA(bt - this.bodyYaw) * Math.min(1, dt * 11));
     }
     const aimSlow = 1 - .35 * this.aim;
-    const speed = (this.crouch ? 2.6 : (k.ShiftLeft && !this.aimTarget ? 7.6 : 5.2)) * this.speedMul * aimSlow;
+    const speed = (this.crouch ? 1.5 : (k.ShiftLeft && !this.aimTarget ? 5.6 : 3.6)) * this.speedMul * aimSlow;
     const accel = (this.grounded ? (len > 0 ? 55 : 45) : 12) * dt;
     v.x = approach(v.x, wx * speed, accel); v.z = approach(v.z, wz * speed, accel);
 

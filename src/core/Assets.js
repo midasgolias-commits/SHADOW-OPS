@@ -44,8 +44,12 @@ export class Assets {
     const posesP = loadPoses();   // ajustes de corpo/dedos/arma por animação (Pose Lab)
     // operador novo: UM GLB com a malha, as texturas originais e TODAS as animações novas do Mixamo
     // (padrão). ?char=old volta para o rig Mixamo antigo (man_game_anim2.glb), só como reserva.
-    const charQ = new URLSearchParams(location.search).get('char');
-    const charFile = charQ === 'old' ? 'man_game_anim2.glb' : 'man_game_accurig.glb';
+    const qs = new URLSearchParams(location.search);
+    const charQ = qs.get('char');
+    // Padrão: man_game_accurig.glb = build com os braços livres (fuzil a tiracolo).
+    // ?anim=base volta ao GLB anterior (braços na pose do fuzil) só para comparação.
+    const charFile = charQ === 'old' ? 'man_game_anim2.glb'
+      : qs.get('anim') === 'base' ? 'man_game_accurig_base.glb' : 'man_game_accurig.glb';
     const manP = job(gltf.loadAsync(A + 'characters/game/' + charFile));
     // corpo tático (colete, camuflado, calça, botas, boné) no MESMO esqueleto de 101 ossos do AccuRIG.
     // Os clipes continuam vindo do GLB do Mixamo; ?char=man força o corpo antigo para comparação.

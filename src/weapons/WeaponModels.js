@@ -245,9 +245,10 @@ export class HeldWeapon {
     // a tiracolo: correndo/andando sem mirar, o fuzil vai para as costas e as mãos ficam livres (como no Terminal War).
     // A arma continua sendo a mesma malha: só muda a transformação, sem clipe de "guardar" (o run do pacote é de mãos vazias).
     this.slung = false;
-    // alça visível: uma fita escura do ombro esquerdo ao quadril direito, acompanhando os ossos.
-    this.slingA = charObj.getObjectByName('mixamorigLeftArm') || charObj.getObjectByName('mixamorigLeftShoulder');
-    this.slingB = charObj.getObjectByName('mixamorigRightUpLeg') || charObj.getObjectByName('mixamorigHips');
+    // alça visível: uma fita escura do ombro direito ao quadril esquerdo, acompanhando os ossos
+    // (o fuzil fica pendurado do lado esquerdo, cano para baixo, como no Terminal War).
+    this.slingA = charObj.getObjectByName('mixamorigRightArm') || charObj.getObjectByName('mixamorigRightShoulder');
+    this.slingB = charObj.getObjectByName('mixamorigLeftUpLeg') || charObj.getObjectByName('mixamorigHips');
     this.slingStrap = new THREE.Mesh(new THREE.BoxGeometry(.062, 1, .014),
       new THREE.MeshStandardMaterial({ color: 0x0d0d0d, roughness: .9, metalness: .04 }));
     this.slingStrap.castShadow = true; this.slingStrap.visible = false;
@@ -258,7 +259,7 @@ export class HeldWeapon {
     if (!A || !B) { this.slingStrap.visible = false; return; }
     A.getWorldPosition(_ssA); B.getWorldPosition(_ssB);
     this.char.getWorldQuaternion(_ssQ);
-    _ssBack.set(0, 0, -1).applyQuaternion(_ssQ).multiplyScalar(.105);
+    _ssBack.set(0, 0, -1).applyQuaternion(_ssQ).multiplyScalar(.365);
     _ssA.add(_ssBack); _ssB.add(_ssBack);
     _ssDir.copy(_ssA).sub(_ssB);
     const len = _ssDir.length();
@@ -272,17 +273,17 @@ export class HeldWeapon {
     this.slingStrap.scale.set(1, len, 1);
     this.slingStrap.visible = true;
   }
-  /** Fuzil a tiracolo: cano para cima sobre o ombro esquerdo, apoiado nas costas (espaço local do personagem). */
+  /** Fuzil a tiracolo: pendurado do lado esquerdo, cano para baixo, por fora da mochila. */
   _slingPose() {
     const mz = this.cur.userData.muzzle; if (!mz) return false;
     // eixos no espaço do personagem: +x = esquerda, +y = cima, -z = costas
     this.char.getWorldQuaternion(_shq);
-    _slF.set(.62, .78, .05).normalize().applyQuaternion(_shq);       // cano: ombro esquerdo, para cima
-    _slU.set(-.06, .10, -1).normalize().applyQuaternion(_shq);       // mira virada para fora das costas
+    _slF.set(.14, -.99, -.02).normalize().applyQuaternion(_shq);     // cano apontando para baixo
+    _slU.set(-.04, .02, -1).normalize().applyQuaternion(_shq);        // lado da arma encostado nas costas
     _slR.crossVectors(_slU, _slF).normalize(); _slU.crossVectors(_slF, _slR).normalize();
     _slBasis.makeBasis(_slR, _slU, _slF); _slQ.setFromRotationMatrix(_slBasis);
     this.cur.quaternion.copy(_slQ);
-    this.char.localToWorld(_slM.set(.34, 1.70, -.20));                // ponta do cano acima do ombro esquerdo
+    this.char.localToWorld(_slM.set(.21, .55, -.39));                 // boca do cano na altura do joelho esquerdo
     this.cur.position.copy(_slM).sub(_slV.copy(mz).applyQuaternion(_slQ));
     return true;
   }

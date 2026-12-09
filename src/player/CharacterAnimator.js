@@ -32,9 +32,11 @@ export const OVER = 20;      // peso do clipe de tronco (domina a locomoção no
 const FADE = .16;
 
 export class CharacterAnimator {
-  constructor(obj, clips) {
+  constructor(obj, clips, opts = {}) {
     this.obj = obj; this.mixer = new THREE.AnimationMixer(obj); this.clips = clips; this.actions = {}; this.cur = null; this.curName = '';
     this.up = {}; this.over = null; this.overT = 0; this.dead = false; this.pistolAiming = false; this.airFrames = 0;
+    // braços livres: o fuzil está a tiracolo (jogador em 3ª pessoa). Bots com a arma na mão usam os clipes normais.
+    this.free = opts.free === true;
     for (const k of ['fire', 'crouch_fire', 'reload', 'crouch_reload', 'throw', 'pistol_fire', 'pistol_crouch_fire']) if (clips[k]) this.up[k] = this.mixer.clipAction(upperOnly(clips[k]));
     // mira da pistola: só o tronco do idle da pistola por cima da locomoção (as pernas continuam andando/correndo)
     if (clips.pistol_idle) this.up.pistol_aim = this.mixer.clipAction(upperOnly(clips.pistol_idle));
@@ -43,8 +45,11 @@ export class CharacterAnimator {
   }
 
   _act(name) {
-    let a = this.actions[name];
-    if (!a && this.clips[name]) a = this.actions[name] = this.mixer.clipAction(this.clips[name]);
+    // braços livres: usa a variante "_free" (gerada no Blender a partir do Mixamo sem arma) sem trocar o nome lógico,
+    // para o resto do jogo (cena da arma, Pose Lab, transições) continuar vendo o clipe original.
+    const key = this.free && this.clips[name + '_free'] ? name + '_free' : name;
+    let a = this.actions[key];
+    if (!a && this.clips[key]) a = this.actions[key] = this.mixer.clipAction(this.clips[key]);
     return a;
   }
   _play(name, scale = 1, once = false) {
@@ -147,18 +152,26 @@ export class CharacterAnimator {
     else if (s.crouch) { if (!mv) name = 'crouch_idle'; else { let d = dir(); if (d.length > 1) d = 'f'; name = 'crouch_' + d; } }
     else if (!mv) name = 'idle';
     else {
-      let d = dir(); const run = sp > 3.3, sprint = sp > 6.2 && this.clips['sprint_' + d];
-      if (!run && d.length > 1) d = 'f';      // andar não tem diagonal: usa frente
+      // A referência do Terminal War corre com o tronco ereto e os braços balançando; o clipe
+      // "sprint" do Mixamo é uma corrida muito curvada para frente (parecia o jump_run). Usa o
+      // mesmo run_f em velocidade maior, com a cadência do sprint da referência.
+      let d = dir();
+      const sprint = sp > 4.6, run = sp > 3.3;
+      if (!sprint && !run && d.length > 1) d = 'f';      // andar não tem diagonal: usa frente
       name = ((sprint ? 'sprint_' : run ? 'run_' : 'walk_') + d);
-      if (!this.clips[name]) name = 'run_' + d;
+      if (!this.clips[name]) name = (run || sprint ? 'run_' : 'walk_') + d;
     }
     if (!this.clips[name]) name = s.crouch ? 'crouch_idle' : 'idle';
     // pistola: ajoelhar/levantar tocam a transição antes do ajoelhado/em pé
     if (this.trans) { this.trans.t -= dt; if (this.trans.t > 0 && this.trans.to === name) name = this.trans.name; else this.trans = null; }
     else if (name === 'pistol_crouch' && this.curName === 'pistol_idle' && this.clips.pistol_kneel_down) { this.trans = { name: 'pistol_kneel_down', to: name, t: this.clips.pistol_kneel_down.duration * .85 }; name = this.trans.name; }
     else if (name === 'pistol_idle' && this.curName === 'pistol_crouch' && this.clips.pistol_kneel_up) { this.trans = { name: 'pistol_kneel_up', to: name, t: this.clips.pistol_kneel_up.duration * .85 }; name = this.trans.name; }
-    // sprint pode acelerar mais que a locomoção normal (o clipe Mixamo é bem mais lento que a passada do jogo)
-    if (AUTHORED[name]) scale = THREE.MathUtils.clamp(sp / AUTHORED[name], .55, /^sprint_/.test(name) ? 2.4 : 1.7);
+    // corrida/sprint: a cadência acompanha a passada real do clipe (medida no Blender), sem o
+    // exagero antigo de 2,45× que fazia as pernas parecerem quebradas.
+    if (AUTHORED[name]) {
+      const maxScale = /^sprint_/.test(name) ? 1.45 : /^run_/.test(name) ? 1.55 : 1.7;
+      scale = THREE.MathUtils.clamp(sp / AUTHORED[name], .55, maxScale);
+    }
     this._play(name, scale, /jump|vault|kneel_/.test(name));
     if (name === 'knife_vault' && this.cur) { this.cur.timeScale = 0; this.cur.time = s.vault.u; }   // (clipe removido: reserva técnica)
     if (this.over && (this.overT -= dt) <= 0) { this.over.fadeOut(.15); this.over = null; this.overName = ''; }

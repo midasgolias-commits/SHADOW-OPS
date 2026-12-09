@@ -16,17 +16,17 @@ export const ANIMS = {
   turn_l: 'Giro 90° esquerda', turn_r: 'Giro 90° direita'
 };
 
-/** Velocidade (m/s) de referência de cada clipe; o animador ajusta o timeScale pela velocidade real. */
+/** Velocidade (m/s) NATURAL de cada clipe, medida no Blender (passada real / duração no GLB).
+ *  O animador divide a velocidade do jogador por ela: 1.0 = pé plantado sem deslizar. */
 export const AUTHORED = {
-  walk_f: 1.7, walk_b: 1.7, walk_l: 1.7, walk_r: 1.7, walk_fl: 1.7, walk_fr: 1.7, walk_bl: 1.7, walk_br: 1.7,
-  // cadência medida no Terminal War (frames): corrida ~0,65 s/ciclo e sprint ~0,42 s/ciclo.
-  // Os clipes Mixamo têm ~1 s; tocar mais rápido acerta a passada e reduz o pé deslizando.
-  run_f: 3.2, run_b: 3.2, run_l: 3.2, run_r: 3.2, run_fl: 3.2, run_fr: 3.2, run_bl: 3.2, run_br: 3.2,
-  sprint_f: 3.2, sprint_b: 3.2, sprint_l: 3.2, sprint_r: 3.2, sprint_fl: 3.2, sprint_fr: 3.2, sprint_bl: 3.2, sprint_br: 3.2,
-  // pacote da pistola: mesma cadência da referência (o clipe do Mixamo também tem ~1 s)
-  pistol_run_f: 3.2, pistol_run_b: 3.2, pistol_run_l: 3.2, pistol_run_r: 3.2,
-  pistol_run_fl: 3.2, pistol_run_fr: 3.2, pistol_run_bl: 3.2, pistol_run_br: 3.2,
-  pistol_walk_f: 1.7, pistol_walk_b: 1.7, pistol_walk_l: 1.7, pistol_walk_r: 1.7,
-  pistol_walk_fl: 1.7, pistol_walk_fr: 1.7, pistol_walk_bl: 1.7, pistol_walk_br: 1.7,
-  crouch_f: 1.8, crouch_b: 1.8, crouch_l: 1.8, crouch_r: 1.8, crouch_fl: 1.8, crouch_fr: 1.8, crouch_bl: 1.8, crouch_br: 1.8
+  walk_f: 2.1, walk_b: 2.1, walk_l: 2.1, walk_r: 2.1, walk_fl: 2.1, walk_fr: 2.1, walk_bl: 2.1, walk_br: 2.1,
+  // passada medida: run 1,91 m por ciclo em 0,5 s; sprint 2,40 m por ciclo em 0,5 s.
+  run_f: 3.82, run_b: 3.82, run_l: 3.82, run_r: 3.82, run_fl: 3.82, run_fr: 3.82, run_bl: 3.82, run_br: 3.82,
+  sprint_f: 4.8, sprint_b: 4.8, sprint_l: 4.8, sprint_r: 4.8, sprint_fl: 4.8, sprint_fr: 4.8, sprint_bl: 4.8, sprint_br: 4.8,
+  // pacote da pistola (passada menor)
+  pistol_run_f: 3.4, pistol_run_b: 3.4, pistol_run_l: 3.4, pistol_run_r: 3.4,
+  pistol_run_fl: 3.4, pistol_run_fr: 3.4, pistol_run_bl: 3.4, pistol_run_br: 3.4,
+  pistol_walk_f: 1.9, pistol_walk_b: 1.9, pistol_walk_l: 1.9, pistol_walk_r: 1.9,
+  pistol_walk_fl: 1.9, pistol_walk_fr: 1.9, pistol_walk_bl: 1.9, pistol_walk_br: 1.9,
+  crouch_f: 2.41, crouch_b: 2.41, crouch_l: 2.41, crouch_r: 2.41, crouch_fl: 2.41, crouch_fr: 2.41, crouch_bl: 2.41, crouch_br: 2.41
 };
