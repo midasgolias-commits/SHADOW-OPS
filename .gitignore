@@ -8,3 +8,55 @@ production/session-state/
 # modelos extraídos do PUBG Mobile (arte da Krafton/Tencent, sem licença): ficam só no PC, nunca vão para o GitHub/site
 assets/pubg/
 arena/
+
+# fonte bruta do soldado (FBX de 127 MB): fica só no PC, nunca vai para o GitHub
+assets/characters/src/
+
+# artefatos locais de QA/render (2,7 GB): ficam só no PC
+renders/
+
+# fontes brutas do mapa Favela; o jogo usa assets/maps/favela/favela_v2.glb + o céu abaixo
+assets/maps/favela/models/
+assets/maps/favela/textures/
+assets/maps/favela/favela_test.glb
+assets/maps/favela/favela.glb
+assets/maps/favela.glb
+assets/maps/favela3/
+assets/maps/favela/tex/*
+!assets/maps/favela/tex/sky_pano_game.jpg
+
+# QA local (capturas, frames de referência, blends de trabalho): não vão para o GitHub
+qa/
+
+# fontes brutas de personagem/animais (blends, OBJ, ZIP de trabalho): ficam só no PC.
+# O jogo usa os GLB prontos em assets/characters/game e assets/zombies/game.
+assets/characters/autorig/
+assets/characters/mixamo/
+assets/characters/ray/
+assets/characters/man_base_mesh/
+assets/characters/game/*.blend
+assets/characters/game/*.blend1
+assets/characters/game/man_game.glb
+assets/characters/game/man_game_anim.glb
+assets/characters/game/man_game_anim2_before_fix.glb
+assets/characters/game/man_retarget_test.glb
+assets/characters/game/player_man.*
+assets/characters/game/player_ray.*
+assets/characters/game/test_walking.glb
+assets/characters/game/qa_*.json
+assets/zombies/game/*.blend
+assets/zombies/game/*.blend1
+assets/zombies/sketchfab/
+
+# pacotes de animação: o FBX fonte fica, os ZIPs duplicados não
+assets/anims/**/source.zip
+assets/anims/**/*.zip
+
+# bundles/blends de trabalho das ferramentas
+tools/urban/human_base.zip
+tools/urban/human_base/
+
+# backups automáticos de configuração
+assets/config/*.backup.json
+assets/config/grips_old_*.json
+assets/config/poses.backup.json
