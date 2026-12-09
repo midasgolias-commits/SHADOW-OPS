@@ -92,10 +92,15 @@ class H(http.server.SimpleHTTPRequestHandler):
         print(time.strftime('%H:%M:%S'), 'Lab de Armas: salvo em', dest)
         self._reply(200, {'ok': True})
 
-port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
-socketserver.ThreadingTCPServer.allow_reuse_address = True
-# O jogo abre dezenas de texturas/modelos em paralelo; o backlog padrão (5) recusava
-# conexões (ERR_CONNECTION_REFUSED) e a tela ficava presa em "INICIALIZANDO 0%".
-socketserver.ThreadingTCPServer.request_queue_size = 128
-with socketserver.ThreadingTCPServer(('', port), H) as s:
-    print(f'SHADOW OPS em http://localhost:{port}  (sem cache)'); s.serve_forever()
+def main():
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    # O jogo abre dezenas de texturas/modelos em paralelo; o backlog padrão (5) recusava
+    # conexões (ERR_CONNECTION_REFUSED) e a tela ficava presa em "INICIALIZANDO 0%".
+    socketserver.ThreadingTCPServer.request_queue_size = 128
+    with socketserver.ThreadingTCPServer(('', port), H) as s:
+        print(f'SHADOW OPS em http://localhost:{port}  (sem cache)'); s.serve_forever()
+
+
+if __name__ == '__main__':
+    main()
