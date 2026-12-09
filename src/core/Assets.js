@@ -46,15 +46,12 @@ export class Assets {
     // (padrão). ?char=old volta para o rig Mixamo antigo (man_game_anim2.glb), só como reserva.
     const qs = new URLSearchParams(location.search);
     const charQ = qs.get('char');
-    // Padrão: man_game_accurig.glb = build com os braços livres (fuzil a tiracolo).
+    // Padrão: man_game_accurig.glb = humano antigo, com os braços livres (fuzil a tiracolo).
     // ?anim=base volta ao GLB anterior (braços na pose do fuzil) só para comparação.
+    // O corpo tático de colete/camuflado foi removido do jogo a pedido: o padrão é o humano.
     const charFile = charQ === 'old' ? 'man_game_anim2.glb'
       : qs.get('anim') === 'base' ? 'man_game_accurig_base.glb' : 'man_game_accurig.glb';
     const manP = job(gltf.loadAsync(A + 'characters/game/' + charFile));
-    // corpo tático (colete, camuflado, calça, botas, boné) no MESMO esqueleto de 101 ossos do AccuRIG.
-    // Os clipes continuam vindo do GLB do Mixamo; ?char=man força o corpo antigo para comparação.
-    const soldierP = (charQ === 'old' || charQ === 'man') ? Promise.resolve(null)
-      : job(gltf.loadAsync(A + 'characters/game/soldier_tactical.glb').catch(e => { console.warn('Corpo tático não carregou, usando o AccuRIG:', e); return null; }));
     // zumbis: cada GLB tem o próprio rig e as próprias animações (Idle, Walk, Run, Attack, Death). Nunca usam clipes humanos.
     const ZOMBIES = {
       zombie_grim: A + 'zombies/game/zombie_grim.glb',
@@ -72,16 +69,15 @@ export class Assets {
     const wP = Object.entries(WEAPON_MODELS).map(([id, cfg]) => job((cfg.file.endsWith('.dae') ? dae.loadAsync(cfg.file).then(r => r.scene) : cfg.file.endsWith('.glb') ? gltf.loadAsync(cfg.file).then(r => r.scene) : cfg.file.endsWith('.obj') ? new OBJLoader(wm).loadAsync(cfg.file) : wfbx.loadAsync(cfg.file))
       .then(o => [id, normalizeWeapon(o, cfg, tl)]).catch(e => { console.warn('Arma sem modelo:', id, e); return [id, null]; })));
     const nadeP = job(this._loadGrenade(wm, tl).catch(e => { console.error('Granada: modelo não carregou (assets/weapons/grenade/grenade.fbx):', e); return null; }));
-    const [map, man, soldier, ...zAndW] = await Promise.all([mapP, manP, soldierP, ...zP, ...wP]);
+    const [map, man, ...zAndW] = await Promise.all([mapP, manP, ...zP, ...wP]);
     this.grenade = await nadeP;
     const zs = zAndW.slice(0, zP.length);
     for (const [id, m] of zAndW.slice(zP.length)) if (m) { m.userData.asset = true; this.weapons[id] = m; }
     await gripsP;
     await posesP;
     this.map = map.scene; if (this.map) { this.map.userData.asset = true; this.maps.warehouse = this.map; }
-    // corpo tático quando disponível; os clipes são os mesmos 86 do Mixamo (esqueleto compatível)
-    this.chars.izzy = this._prepChar(soldier?.scene || man.scene);
-    this.chars.izzy.soldier = !!soldier;
+    // personagem padrão: o humano antigo (AccuRIG) com as texturas originais.
+    this.chars.izzy = this._prepChar(man.scene);
     this.clips = {};
     for (const clip of man.animations) this.clips[clip.name] = this._prepClip(clip.name, clip);
     this.chars.izzy.clips = this.clips;
